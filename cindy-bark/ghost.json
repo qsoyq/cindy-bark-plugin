@@ -2,7 +2,8 @@
   "schemaVersion": 3,
   "id": "cindy-bark",
   "name": "cindy-bark",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "releaseNotes": "点击对话通知默认返回发出通知的 Cindy 对话，点击测试通知打开 Cindy。保留自定义链接和点击操作。新增只读会话上下文权限，用任务 ID 构建链接，不转发工作目录或其他会话信息。",
   "minCindyVersion": "0.1.176",
   "description": "Send iPhone notifications via Bark. Save a device key, send a test, then customize the icon, link and alert level in chat.",
   "whenToUse": "Send a Bark push notification to an iPhone, send a task completion alert, or push a link, image or reminder to iOS with Bark.",
@@ -11,6 +12,7 @@
   "entry": "main.js",
   "launch": "on-demand",
   "settingsHtml": "settings.html",
+  "sessionContext": true,
   "showTaskPreferences": false,
   "githubRelease": "qsoyq/cindy-bark-plugin",
   "locales": {
@@ -95,7 +97,7 @@
           },
           "url": {
             "type": "string",
-            "description": "Link to open on tap, including app links. Omit to open Bark."
+            "description": "Optional link to open on tap, including app URL schemes. Omit to return to the current Cindy conversation unless action is set."
           },
           "image": {
             "type": "string",
@@ -138,7 +140,7 @@
               "alert",
               "none"
             ],
-            "description": "Tap behavior without a link. alert shows actions and none opens the app."
+            "description": "Overrides the default conversation link. alert shows Bark actions and none opens Bark. An explicit url takes precedence."
           },
           "isArchive": {
             "type": "integer",

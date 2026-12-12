@@ -33,7 +33,7 @@
           "description": "通知图标的 HTTP(S) 地址，默认使用 Bark 图标。"
         },
         "/properties/url": {
-          "description": "点击后打开的链接，支持 App URL Scheme。省略时打开 Bark。"
+          "description": "点击后打开的链接，支持 App URL Scheme。未指定链接或 action 时默认返回当前 Cindy 对话。"
         },
         "/properties/image": {
           "description": "展开通知时显示的图片 HTTP(S) 地址。"
@@ -57,7 +57,7 @@
           "description": "在 Bark 中选择复制时使用的文字，默认复制正文。"
         },
         "/properties/action": {
-          "description": "无跳转链接时的点击行为。alert 显示操作菜单，none 只打开应用。"
+          "description": "覆盖默认的对话跳转。alert 显示 Bark 操作菜单，none 只打开 Bark。显式指定的 url 优先。"
         },
         "/properties/isArchive": {
           "description": "1 保存到 Bark 历史记录，0 不保存，默认沿用 App 设置。"

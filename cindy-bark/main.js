@@ -2,13 +2,34 @@
 (() => {
   'use strict';
 
-  async function isChinese() {
+  async function appContext() {
+    let context;
     try {
-      const { context } = await cindy.request({ kind: 'app-context' });
-      return (context.uiLocale ?? context.locale) === 'zh-CN';
-    } catch {
-      return false;
+      ({ context } = await cindy.request({ kind: 'app-context' }));
+    } catch { /* Fall back to the global app and English. */ }
+    return {
+      zh: (context?.uiLocale ?? context?.locale) === 'zh-CN',
+      appUrl: context?.region === 'cn' ? 'cindycn://' : 'cindy://'
+    };
+  }
+
+  function chatParams(args, { zh, appUrl }) {
+    if (typeof args !== 'object' || !args || Array.isArray(args)) return args;
+    // Session context is supplied by Cindy. Never forward the snapshot or
+    // workdir to the worker, even when the caller supplies a custom URL.
+    const { session_context: session, ...params } = args;
+    if (!Object.hasOwn(params, 'body') && !Object.hasOwn(params, 'markdown')) {
+      params.body = zh ? '你有一条来自 Cindy 的新通知。' : 'You have a new notification from Cindy.';
     }
+    // Bark gives url precedence over action, so leave explicit actions alone.
+    if (!Object.hasOwn(params, 'url') && !Object.hasOwn(params, 'action')) {
+      const id = session?.session_id;
+      // Match the iOS native intent parser's accepted session ID format.
+      params.url = typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id)
+        ? appUrl + 'session/' + encodeURIComponent(id).replaceAll('.', '%2E')
+        : appUrl;
+    }
+    return params;
   }
 
   const messages = {
@@ -61,13 +82,8 @@
 
   cindy.onHostMessage(async (msg) => {
     if (msg.type !== 'tool-call' || msg.tool !== 'bark_send') return;
-    const zh = await isChinese();
-    const args = msg.args ?? {};
-    const params = typeof args === 'object' && !Array.isArray(args) &&
-      !Object.hasOwn(args, 'body') && !Object.hasOwn(args, 'markdown')
-      ? { ...args, body: zh ? '你有一条来自 Cindy 的新通知。' : 'You have a new notification from Cindy.' }
-      : args;
-    const outcome = await deliver(params, zh, msg.callId);
+    const context = await appContext();
+    const outcome = await deliver(chatParams(msg.args ?? {}, context), context.zh, msg.callId);
     await cindy.send({ type: 'tool-result', callId: msg.callId, ...outcome });
   });
 
@@ -85,8 +101,10 @@
     if (type !== 'test' || seen.has(id)) return;
     seen.add(id);
     setTimeout(() => seen.delete(id), 60000);
-    const zh = await isChinese();
+    const { zh, appUrl } = await appContext();
     const outcome = await deliver({
+      // The desktop plugins/<id> route is not an iOS settings destination.
+      url: appUrl,
       title: zh ? 'Cindy · Bark 测试' : 'Cindy · Bark test',
       body: zh ? '这是一条来自 cindy-bark 的测试通知。' : 'This is a test notification from cindy-bark.'
     }, zh);

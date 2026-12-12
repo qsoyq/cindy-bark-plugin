@@ -11,10 +11,12 @@
 - `$cindy-bark 发一条通知，告诉我备份完成了。`
 - `通过 Bark 静默推送“报告已生成”，点击打开 https://example.com/report 。`
 
-标题和分组默认都是 `Cindy`，提醒级别默认 `active`。未指定图标、链接、铃声或归档方式时沿用 Bark 的行为。支持单次覆盖，详见 [Bark 参数说明](https://bark.day.app/#/params)。
+点击测试通知会打开 Cindy。点击对话通知默认回到发出通知的对话，缺少有效任务 ID 时打开 Cindy。手机需安装与电脑对应的国内版或国际版，并能访问该对话。指定 `url` 会优先打开该链接，只指定 `action` 时按 Bark 的操作处理。
+
+标题和分组默认都是 `Cindy`，提醒级别默认 `active`。未指定图标、铃声或归档方式时沿用 Bark 的行为。支持单次覆盖，详见 [Bark 参数说明](https://bark.day.app/#/params)。
 
 ## 隐私与送达
 
-Cindy 加密保存密钥。仅发送时，随包 Node 进程用它组装 JSON，由 Cindy 向 `https://api.day.app/push` 发起 POST。通知内容会经过 Bark 公共服务和 Apple APNs，请勿推送敏感信息。
+插件使用只读会话上下文生成对话链接。默认链接包含任务 ID，不包含工作目录、对话历史或其他上下文。Cindy 加密保存密钥。仅发送时，随包 Node 进程用它组装 JSON，由 Cindy 向 `https://api.day.app/push` 发起 POST。通知内容和链接会经过 Bark 公共服务和 Apple APNs，请勿推送敏感信息。
 
 Bark 受理后，手机仍可能受网络、通知权限或专注模式影响。结果未知时先检查手机，以免重复发送。要停止使用，请在设置中移除密钥。

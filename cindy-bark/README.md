@@ -11,10 +11,12 @@ Send a notification to your iPhone from a Cindy conversation.
 - `$cindy-bark Send me a notification saying the backup finished.`
 - `Send a quiet Bark alert that opens https://example.com/report when tapped.`
 
-Title and group default to `Cindy`, with `active` alerts. Unspecified icon, link, sound and history behavior follow Bark defaults. See the [Bark parameters](https://bark.day.app/#/en-us/params).
+Tap a test notification to open Cindy. Chat notifications open the originating conversation by default, falling back to Cindy when the task ID is unavailable. Use the same regional edition on your phone and computer, with access to the conversation. An explicit `url` takes priority. Setting only `action` keeps Bark’s tap behavior.
+
+Title and group default to `Cindy`, with `active` alerts. Unspecified icon, sound and history behavior follow Bark defaults. See the [Bark parameters](https://bark.day.app/#/en-us/params).
 
 ## Privacy and delivery
 
-Cindy stores the key encrypted. At send time the bundled Node worker adds it to the JSON body and Cindy posts to `https://api.day.app/push`. Notification content goes through Bark’s public service and Apple APNs. Avoid sending sensitive information.
+The plugin requests read-only session context. Default conversation links include the task ID. The plugin omits the working directory and other context, and does not read your chat history. Cindy stores the key encrypted. At send time the bundled Node worker adds it to the JSON body and Cindy posts to `https://api.day.app/push`. Notification content and links go through Bark’s public service and Apple APNs. Avoid sending sensitive information.
 
 Bark acceptance does not guarantee that iOS displayed an alert. Check connectivity, notification permissions and Focus settings. Check your phone before repeating a request with an uncertain outcome. To disconnect, remove your key in the plugin settings.

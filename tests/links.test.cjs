@@ -1,0 +1,90 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const test = require('node:test');
+const vm = require('node:vm');
+const { push } = require('../cindy-bark/node/push.cjs');
+const manifest = require('../cindy-bark/ghost.json');
+const script = readFileSync(require.resolve('../cindy-bark/main.js'), 'utf8');
+
+// Load the real entry point and inspect the outgoing JSON at the network boundary.
+function plugin(region) {
+  let dispatch, settings;
+  const payloads = [];
+  const cindy = {
+    onHostMessage(handler) { dispatch = handler; },
+    async request() {
+      if (!region) throw new Error('App context unavailable');
+      return { ok: true, context: { region, uiLocale: 'en' } };
+    },
+    node: {
+      async request({ params }) {
+        assert.equal(Object.hasOwn(params, 'session_context'), false);
+        const result = await push(params, 'fake-key', async ({ body }) => {
+          payloads.push(JSON.parse(body));
+          return { ok: true, status: 200, body: '{"code":200}' };
+        });
+        return { ok: true, result };
+      }
+    },
+    send() {}
+  };
+  class BroadcastChannel {
+    constructor() { settings = this; }
+    postMessage() {}
+  }
+  vm.runInNewContext(script, { cindy, BroadcastChannel, setTimeout() {} });
+  return {
+    payloads,
+    send: (args) => dispatch({ type: 'tool-call', tool: 'bark_send', callId: 'chat', args }),
+    test: () => settings.onmessage({ data: { type: 'test', id: 'settings-test' } })
+  };
+}
+
+test('settings opens the correct iOS app and cannot inherit a previous chat URL', async () => {
+  assert.equal(manifest.sessionContext, true);
+  for (const [region, app] of [['cn', 'cindycn://'], ['global', 'cindy://'], [null, 'cindy://']]) {
+    const client = plugin(region);
+    await client.send({ session_context: { session_id: 'a:1.2', workdir: '/private/path' } });
+    await client.test();
+    assert.deepEqual(client.payloads.map(p => p.url), [app + 'session/a%3A1%2E2', app]);
+    assert.equal(JSON.stringify(client.payloads).includes('/private/path'), false);
+  }
+});
+
+test('each chat uses its own ID, without forwarding the session snapshot', async () => {
+  const client = plugin('global');
+  const ids = ['a7fd85e7-e655-4423-bdf4-2bcc4d9666a1', 'task_2'];
+  await Promise.all(ids.map(session_id => client.send({
+    markdown: '**Done**', session_context: { session_id, workdir: '/private/path', pinned: true }
+  })));
+  assert.equal(client.payloads.length, ids.length);
+  for (const id of ids) {
+    const item = client.payloads.find(p => p.url === 'cindy://session/' + id);
+    assert.deepEqual(item, { markdown: '**Done**', url: 'cindy://session/' + id,
+      device_key: 'fake-key', title: 'Cindy', group: 'Cindy', level: 'active' });
+  }
+});
+
+test('explicit URLs and Bark actions override automatic navigation', async () => {
+  const client = plugin('cn');
+  const session_context = { session_id: 'task-1', workdir: '/private/path' };
+  const custom = 'https://example.org/report?build=42#summary';
+  await client.send({ url: custom, session_context });
+  await client.send({ action: 'none', session_context });
+  await client.send({ action: 'alert', session_context });
+  await client.send({ url: 'shortcuts://run-shortcut?name=Report', action: 'none', session_context });
+  await client.send({ url: 'javascript:bad()', session_context });
+  assert.equal(client.payloads.length, 4);
+  assert.equal(client.payloads[0].url, custom);
+  for (const i of [1, 2]) assert.equal(Object.hasOwn(client.payloads[i], 'url'), false);
+  assert.equal(client.payloads[3].url, 'shortcuts://run-shortcut?name=Report');
+});
+
+test('missing or malformed session IDs open Cindy without creating an invalid route', async () => {
+  const client = plugin('global');
+  const ids = [null, undefined, 42, '', '.hidden', 'one/two', 'task?device=other', 'a'.repeat(129)];
+  for (const session_id of ids) await client.send({ session_context: { session_id } });
+  assert.deepEqual(client.payloads.map(p => p.url), ids.map(() => 'cindy://'));
+});

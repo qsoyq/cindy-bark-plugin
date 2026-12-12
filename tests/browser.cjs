@@ -39,15 +39,16 @@ function runWorker({ method, params }, token) {
   });
 }
 
-async function scenario(browser, locale, dark, width) {
+async function scenario(browser, locale, dark, width, region) {
   const zh = locale === 'zh-CN';
+  const appUrl = region === 'cn' ? 'cindycn://' : 'cindy://';
   let key = liveKey;
   const calls = [];
   const issues = [];
   const context = await browser.newContext({
     viewport: { width, height: 460 }, colorScheme: dark ? 'dark' : 'light'
   });
-  const appContext = { ok: true, context: { uiLocale: locale, locale: 'en' } };
+  const appContext = { ok: true, context: { uiLocale: locale, locale: 'en', region } };
   await context.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -82,6 +83,7 @@ async function scenario(browser, locale, dark, width) {
     if (calls.length === 0) {
       assert.equal(options.params.title, zh ? 'Cindy · Bark 测试' : 'Cindy · Bark test');
       assert.equal(options.params.body, zh ? '这是一条来自 cindy-bark 的测试通知。' : 'This is a test notification from cindy-bark.');
+      assert.equal(options.params.url, appUrl);
     }
     calls.push(options);
     return runWorker(options, key);
@@ -138,13 +140,18 @@ async function scenario(browser, locale, dark, width) {
       await window.dispatch({ type: 'tool-call', tool: 'bark_send', args, callId: 'chat-1' });
       return window.receipt;
     }, args);
+    const session_context = { session_id: 'task-42', workdir: '/private/path', has_tags: true };
     const fields = { icon: 'https://example.org/icon.png', url: 'app://open', level: 'passive', body: 'Ready' };
-    const receipt = await push(fields);
+    const receipt = await push({ ...fields, session_context });
     assert.equal(receipt.result.accepted, true);
     assert.equal(calls[1].callId, 'chat-1');
     assert.equal(calls[1].cancelWithCall, true);
     assert.deepEqual(calls[1].params, fields);
+    assert.equal((await push({ session_context })).ok, true);
+    assert.equal(calls[2].params.url, appUrl + 'session/task-42');
+    assert.equal('session_context' in calls[2].params, false);
     assert.equal((await push({})).ok, true);
+    assert.equal(calls[3].params.url, appUrl);
     assert.equal((await push({ level: 'loud' })).errorCode, 'INVALID_FIELD');
     await token.fill('replacement-key');
     await settings.locator('#save').click();
@@ -166,11 +173,11 @@ async function scenario(browser, locale, dark, width) {
   if (live && !liveKey) throw new Error('Set BARK_TOKEN in your shell to run the live test.');
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   try {
-    await scenario(browser, 'zh-CN', false, 320);
+    await scenario(browser, 'zh-CN', false, 320, 'cn');
     if (!live) {
-      await scenario(browser, 'zh-CN', true, 520);
-      await scenario(browser, 'en', false, 520);
-      await scenario(browser, 'en', true, 320);
+      await scenario(browser, 'zh-CN', true, 520, 'global');
+      await scenario(browser, 'en', false, 520, 'cn');
+      await scenario(browser, 'en', true, 320, 'global');
       await scenario(browser, 'fr', false, 320);
     }
   } finally {
