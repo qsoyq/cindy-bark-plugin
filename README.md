@@ -2,7 +2,7 @@
 
 把 Cindy 对话里的消息推送到 iPhone。支持 Bark v2 JSON POST、可点击的测试通知和单次推送参数，无需自行搭建服务。
 
-[下载 v1.0.0 安装包](https://github.com/qsoyq/cindy-bark-plugin/releases/download/v1.0.0/cindy-bark-1.0.0.cindy) · [所有版本](https://github.com/qsoyq/cindy-bark-plugin/releases) · [English guide](cindy-bark/README.md)
+[下载最新正式版](https://github.com/qsoyq/cindy-bark-plugin/releases/latest) · [所有版本](https://github.com/qsoyq/cindy-bark-plugin/releases) · [English guide](cindy-bark/README.md)
 
 ## 使用
 
@@ -46,15 +46,25 @@ Cindy 调用 `bark_send` 时可以只传正文。例如下面这组参数会发�
 - 消息与设备密钥会发送到 Bark 公共服务，通知经 Apple APNs 转发。插件没有端到端加密，请勿推送敏感信息。单次调用无法改写目标设备或服务器。
 - 仅手动测试和工具调用触发发送。插件不监听聊天或任务事件。HTTP 成功且 Bark 返回 `code: 200` 表示请求已受理，手机是否显示仍取决于 iOS 设置和网络。结果未知时请先查看手机，插件不会自动重发。
 
+## 自动发布
+
+版本号只维护在 [cindy-bark/ghost.json](cindy-bark/ghost.json) 的 `version` 字段。准备发版时，递增这个字段（例如从 `1.0.0` 改为 `1.0.1`），可在同一文件的 `releaseNotes` 中填写更新说明，然后推送或合并到 `main`。
+
+[GitHub Actions](https://github.com/qsoyq/cindy-bark-plugin/actions/workflows/release.yml) 会执行单元测试、离线浏览器测试和打包检查。新版本通过后，工作流在本次提交上创建 `v1.0.1` 标签和 GitHub Release，并附上 `cindy-bark-1.0.1.cindy`。版本含预发布标识时（如 `1.1.0-beta.1`），Release 会标记为预发布。
+
+- PR 和未升版的推送只验证并保留 7 天构建产物。CI 不需要 `BARK_TOKEN`，也不会发送通知。
+- 发版失败可重跑原工作流，或在 Actions 中选择 **Run workflow** 和 `main` 补发当前版本。已发布的同名附件会保留。如果遇到草稿、缺少附件或标签已指向其他提交，工作流会停止并提示检查。
+- 本地可在 `npm ci` 后运行 `npm run package`，需要 Git、zip 和 unzip。命令只打包 `HEAD` 中已提交的插件文件，产物位于 `dist/`。
+
 ## 开发与验收
 
-插件目录为 [cindy-bark/](cindy-bark/)。用 Cindy Forge 对该目录校验并打包即可，无需编译。GitHub Release 标签、文件名和清单版本应保持一致，例如 `v1.0.0` 与 `cindy-bark-1.0.0.cindy`。
+插件目录为 [cindy-bark/](cindy-bark/)。也可以使用 Cindy Forge 对当前目录中的插件源码校验并打包，无需编译。
 
 开发测试使用 Node.js 20 或更新版本。常规测试不访问 Bark。
 
 ```sh
-npm test
 npm ci
+npm test
 npx playwright-core install chromium
 npm run test:browser
 ```
