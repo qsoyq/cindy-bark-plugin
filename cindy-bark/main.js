@@ -5,11 +5,14 @@
   async function appContext() {
     let context;
     try {
-      ({ context } = await cindy.request({ kind: 'app-context' }));
+      const response = await cindy.request({ kind: 'app-context' });
+      if (response?.ok) context = response.context;
     } catch { /* Fall back to the global app and English. */ }
+    const appUrl = context?.region === 'cn' ? 'cindycn://' : 'cindy://';
     return {
       zh: (context?.uiLocale ?? context?.locale) === 'zh-CN',
-      appUrl: context?.region === 'cn' ? 'cindycn://' : 'cindy://'
+      appUrl,
+      settingsUrl: ['cn', 'global'].includes(context?.region) ? appUrl + 'plugins/cindy-bark' : null
     };
   }
 
@@ -101,13 +104,16 @@
     if (type !== 'test' || seen.has(id)) return;
     seen.add(id);
     setTimeout(() => seen.delete(id), 60000);
-    const { zh, appUrl } = await appContext();
+    const { zh, appUrl, settingsUrl } = await appContext();
+    // A desktop route does not imply an iOS route. Only use this plugin's
+    // exact destination if the settings page declares it for iOS.
+    const opensSettings = settingsUrl !== null && Array.isArray(data.settingsLinks)
+      && data.settingsLinks.includes(settingsUrl);
     const outcome = await deliver({
-      // The desktop plugins/<id> route is not an iOS settings destination.
-      url: appUrl,
+      url: opensSettings ? settingsUrl : appUrl,
       title: zh ? 'Cindy · Bark 测试' : 'Cindy · Bark test',
       body: zh ? '这是一条来自 cindy-bark 的测试通知。' : 'This is a test notification from cindy-bark.'
     }, zh);
-    channel.postMessage({ type: 'result', id, ...outcome });
+    channel.postMessage({ type: 'result', id, opensSettings, ...outcome });
   };
 })();

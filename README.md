@@ -14,7 +14,7 @@
 
 ## 点通知会打开哪里
 
-- **设置页测试**会打开 iPhone 上的 Cindy。当前 iOS 客户端没有直达单个插件设置页的外部链接。
+- **设置页测试**默认返回 **cindy-bark 的设置页**。没有对应的 iOS 深链时才打开 Cindy。当前 iOS 客户端尚无单个插件的设置页深链，所以此版本在 iPhone 上会打开 Cindy。发送后，设置页会提示本次通知的跳转目标。
 - **对话推送**默认返回发出通知的 Cindy 对话。比如在对话 A 发出通知后切到对话 B，点击通知仍会回到 A。若宿主未提供有效的任务 ID，则打开 Cindy。
 - 指定 `url` 时优先打开该链接。只传 `action` 时保留 Bark 的点击行为，`alert` 显示操作菜单，`none` 只打开 Bark。
 
@@ -79,6 +79,14 @@ npm run test:browser
 ```
 
 也可用 `CHROMIUM_PATH` 指向已有的 Chromium。浏览器测试在两个同源页面运行实际设置页和主脚本，用模拟的 Cindy 凭证库、广播通信与 JSON-RPC 工作进程验证从点击到发送的流程。浏览器和 Node 工作进程运行的是插件源码，宿主 API 由测试替身提供。
+
+### 测试通知的设置页链接
+
+Bark 的一次推送只带一个 `url`，插件在发送前选择目标。设备密钥无法提供接收端的路由信息，桌面端能打开的插件地址也未必适用于 iOS。插件从当前设置页读取 `al:ios:url` 或 `al:iphone:url` 元数据，后台只接受与当前地区版本匹配且精确指向 `plugins/cindy-bark` 的地址。未声明、版本不匹配或链接无效时选用 Cindy 首页。整个过程只发一次，不发送 WebView 的内部地址。
+
+这是插件包维护的声明。当前 [iOS 路由](https://github.com/makecindy/cindy/blob/ad94fa7c5bef0409db137056b2bf73416ab06024/apps/mobile/app/%2Bnative-intent.ts) 和 [插件页面](https://github.com/makecindy/cindy/blob/ad94fa7c5bef0409db137056b2bf73416ab06024/apps/mobile/src/plugins/PluginsScreen.tsx#L492-L508) 尚不支持按插件 ID 直达设置，随包的 `settings.html` 因此没有声明这条链接。待 iOS 支持并验证后，可在设置页的 `<head>` 中为已验证的版本声明对应地址，例如 `<meta property="al:ios:url" content="cindy://plugins/cindy-bark">`。浏览器测试用模拟声明覆盖直达路径，也使用原始页面验证回退。
+
+### 真实推送验收
 
 **真实验收会发送一条通知。** 从设置了 `BARK_TOKEN` 的交互式 shell 运行以下命令。测试模拟已保存的密钥，点击设置页的测试按钮，经实际工作进程向 Bark 发出一次 HTTPS 请求。它不会安装插件或修改 Cindy 中的凭证。
 

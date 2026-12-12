@@ -38,11 +38,44 @@ function plugin(region) {
   return {
     payloads,
     send: (args) => dispatch({ type: 'tool-call', tool: 'bark_send', callId: 'chat', args }),
-    test: () => settings.onmessage({ data: { type: 'test', id: 'settings-test' } })
+    test: (settingsLinks, id = 'settings-test') =>
+      settings.onmessage({ data: { type: 'test', id, settingsLinks } })
   };
 }
 
-test('settings opens the correct iOS app and cannot inherit a previous chat URL', async () => {
+test('a test prefers the current plugin settings link for the active edition, once per click', async () => {
+  const links = ['cindy://plugins/cindy-bark', 'cindycn://plugins/cindy-bark'];
+  for (const [region, app] of [['global', 'cindy://'], ['cn', 'cindycn://']]) {
+    const client = plugin(region);
+    await Promise.all([client.test(links), client.test(links)]);
+    assert.equal(client.payloads.length, 1);
+    assert.equal(client.payloads[0].url, app + 'plugins/' + manifest.id);
+    assert.equal(Object.hasOwn(client.payloads[0], 'settingsLinks'), false);
+    await client.test([], 'another-click');
+    assert.equal(client.payloads[1].url, app);
+    await client.send({ session_context: { session_id: 'another-task' } });
+    assert.equal(client.payloads[2].url, app + 'session/another-task');
+  }
+});
+
+test('invalid, unrelated, or wrong-edition settings links fall back without a second POST', async () => {
+  const candidates = [
+    undefined, null, [], 'cindy://plugins/cindy-bark', [null, 42], ['cindycn://plugins/cindy-bark'],
+    ['cindy://plugins/another-plugin'], ['cindy://session/old-task'], ['cindy://plugins'],
+    ['cindy://plugins/cindy-bark?device=somewhere'], ['cindy://plugins/cindy-bark#settings'],
+    ['cindy-ghost://cindy-bark/settings.html'], ['https://example.org/settings'], ['javascript:alert(1)']
+  ];
+  for (const links of candidates) {
+    const client = plugin('global');
+    await client.test(links);
+    assert.deepEqual(client.payloads.map(item => item.url), ['cindy://']);
+  }
+  const unavailable = plugin(null);
+  await unavailable.test(['cindy://plugins/cindy-bark']);
+  assert.deepEqual(unavailable.payloads.map(item => item.url), ['cindy://']);
+});
+
+test('without a settings link, a test opens the correct app and never inherits a chat URL', async () => {
   assert.equal(manifest.sessionContext, true);
   for (const [region, app] of [['cn', 'cindycn://'], ['global', 'cindy://'], [null, 'cindy://']]) {
     const client = plugin(region);

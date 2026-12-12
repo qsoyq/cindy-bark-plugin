@@ -39,7 +39,7 @@ function runWorker({ method, params }, token) {
   });
 }
 
-async function scenario(browser, locale, dark, width, region) {
+async function scenario(browser, locale, dark, width, region, { links = [], opensSettings = false } = {}) {
   const zh = locale === 'zh-CN';
   const appUrl = region === 'cn' ? 'cindycn://' : 'cindy://';
   let key = liveKey;
@@ -83,7 +83,8 @@ async function scenario(browser, locale, dark, width, region) {
     if (calls.length === 0) {
       assert.equal(options.params.title, zh ? 'Cindy · Bark 测试' : 'Cindy · Bark test');
       assert.equal(options.params.body, zh ? '这是一条来自 cindy-bark 的测试通知。' : 'This is a test notification from cindy-bark.');
-      assert.equal(options.params.url, appUrl);
+      assert.equal(options.params.url, opensSettings ? appUrl + 'plugins/cindy-bark' : appUrl);
+      assert.equal('settingsLinks' in options.params, false);
     }
     calls.push(options);
     return runWorker(options, key);
@@ -98,6 +99,19 @@ async function scenario(browser, locale, dark, width, region) {
   }, appContext);
   await main.goto(origin + '/logic');
   await settings.goto(origin + '/settings.html');
+  // Exercise a page with declared iOS routes without enabling an unverified
+  // iOS route in the shipped plugin. The live check always uses the real page.
+  if (links.length) {
+    assert.equal(live, false);
+    await settings.evaluate((entries) => {
+      for (const [property, content] of entries) {
+        const tag = document.createElement('meta');
+        tag.setAttribute('property', property);
+        tag.content = content;
+        document.head.appendChild(tag);
+      }
+    }, links);
+  }
   await settings.addStyleTag({ content: ':root { color-scheme: ' + (dark ? 'dark' : 'light') + '; }' });
   const token = settings.locator('#token');
   const test = settings.locator('#test');
@@ -125,6 +139,9 @@ async function scenario(browser, locale, dark, width, region) {
   await test.evaluate((button) => { button.click(); button.click(); });
   await settings.waitForSelector('#result.success, #result.error', { timeout: 35000 });
   assert.equal(await result.getAttribute('class'), 'success', await result.textContent());
+  assert.match(await result.textContent(), opensSettings
+    ? (zh ? /返回 cindy-bark 设置页/ : /return to cindy-bark settings/)
+    : (zh ? /打开 Cindy/ : /opens Cindy/));
   assert.equal(calls.length, 1);
   assert.equal(calls[0].method, 'bark/push');
   assert.equal('callId' in calls[0], false);
@@ -162,7 +179,7 @@ async function scenario(browser, locale, dark, width, region) {
     await settings.waitForSelector('#state.saved', { state: 'detached' });
     assert.equal(key, undefined);
     assert.equal(await test.isDisabled(), true);
-    console.log('PASS', locale, dark ? 'dark' : 'light', width);
+    console.log('PASS', locale, dark ? 'dark' : 'light', width, calls[0].params.url);
   } else {
     console.log('LIVE', await result.textContent(), 'POST count:', dispatches);
   }
@@ -179,6 +196,17 @@ async function scenario(browser, locale, dark, width, region) {
       await scenario(browser, 'en', false, 520, 'cn');
       await scenario(browser, 'en', true, 320, 'global');
       await scenario(browser, 'fr', false, 320);
+      await scenario(browser, 'zh-CN', true, 320, 'cn', {
+        links: [['al:ios:url', 'cindy://plugins/cindy-bark'], ['al:iphone:url', 'cindycn://plugins/cindy-bark']],
+        opensSettings: true
+      });
+      await scenario(browser, 'en', false, 320, 'global', {
+        links: [['al:ios:url', 'cindy://plugins/cindy-bark']], opensSettings: true
+      });
+      await scenario(browser, 'zh-CN', false, 320, 'global', {
+        links: [['al:ios:url', 'cindy://plugins/other'], ['al:ios:url', 'cindycn://plugins/cindy-bark'],
+          ['al:ios:url', 'https://example.org/settings'], ['al:android:url', 'cindy://plugins/cindy-bark']]
+      });
     }
   } finally {
     await browser.close();
