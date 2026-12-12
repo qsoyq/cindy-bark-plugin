@@ -1,0 +1,182 @@
+'use strict';
+
+// Run the shipped settings and main scripts in two same-origin Chromium pages.
+// Only the host bridges are simulated. The real worker runs over JSON-RPC.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+const { chromium } = require('playwright-core');
+const live = process.argv[2] === '--live';
+const liveKey = live ? process.env.BARK_TOKEN : undefined;
+delete process.env.BARK_TOKEN;
+const root = path.resolve(__dirname, '../cindy-bark');
+const origin = 'https://plugin.test';
+let dispatches = 0;
+
+function runWorker({ method, params }, token) {
+  const id = String(++dispatches);
+  if (live && id !== '1') throw new Error('Refusing a second live dispatch');
+  const request = { jsonrpc: '2.0', method, id, params, cindy: { secrets: { bark_token: token } } };
+  const args = ['-r', path.join(__dirname, 'host-fetch.cjs'), path.join(root, 'node/worker.cjs')];
+  if (live) args.push('--live');
+  return new Promise((resolve, reject) => {
+    const child = execFile(process.execPath, args, { env: {}, timeout: 20000 }, (err, stdout) => {
+      if (err || (token && stdout.includes(token))) return reject(new Error('Unsafe or failed worker response'));
+      try {
+        const response = JSON.parse(stdout);
+        assert.equal(response.id, id);
+        assert.equal(response.jsonrpc, '2.0');
+        if (live) {
+          const { ok, status, code, errorCode, reason } = response.result;
+          console.log('Bark v2', JSON.stringify({ ok, status, code, errorCode, reason }));
+        }
+        resolve({ ok: true, result: response.result });
+      } catch {
+        reject(new Error('Invalid JSON-RPC response'));
+      }
+    });
+    child.stdin.end(JSON.stringify(request) + '\n');
+  });
+}
+
+async function scenario(browser, locale, dark, width) {
+  const zh = locale === 'zh-CN';
+  let key = liveKey;
+  const calls = [];
+  const issues = [];
+  const context = await browser.newContext({
+    viewport: { width, height: 460 }, colorScheme: dark ? 'dark' : 'light'
+  });
+  const appContext = { ok: true, context: { uiLocale: locale, locale: 'en' } };
+  await context.route('**/*', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const file = url.pathname;
+    if (url.origin !== origin) return route.abort();
+    if (file === '/app-context') return route.fulfill({ json: appContext });
+    if (file === '/secrets') return route.fulfill({ json: [{ key: 'bark_token', saved: !!key }] });
+    if (file === '/secrets/bark_token' && !live) {
+      key = request.method() === 'DELETE' ? undefined : request.postDataJSON().value;
+      return route.fulfill({ status: 204 });
+    }
+    if (file === '/wake') return route.fulfill({ json: { state: 'running' } });
+    if (file === '/logic') {
+      return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: '<!doctype html><meta charset="utf-8"><script src="/main.js"></script>'
+      });
+    }
+    if (['/main.js', '/settings.html', '/settings.js', '/settings.css'].includes(file)) {
+      return route.fulfill({
+        path: path.join(root, file),
+        headers: { 'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'" }
+      });
+    }
+    return route.abort();
+  });
+
+  const main = await context.newPage();
+  const settings = await context.newPage();
+  for (const page of [main, settings]) page.on('pageerror', () => issues.push('page error'));
+  await main.exposeFunction('requestNode', (options) => {
+    if (calls.length === 0) {
+      assert.equal(options.params.title, zh ? 'Cindy · Bark 测试' : 'Cindy · Bark test');
+      assert.equal(options.params.body, zh ? '这是一条来自 cindy-bark 的测试通知。' : 'This is a test notification from cindy-bark.');
+    }
+    calls.push(options);
+    return runWorker(options, key);
+  });
+  await main.addInitScript((host) => {
+    window.cindy = {
+      onHostMessage: (handler) => { window.dispatch = handler; },
+      request: () => host,
+      node: { request: window.requestNode },
+      send: (message) => { window.receipt = message; }
+    };
+  }, appContext);
+  await main.goto(origin + '/logic');
+  await settings.goto(origin + '/settings.html');
+  await settings.addStyleTag({ content: ':root { color-scheme: ' + (dark ? 'dark' : 'light') + '; }' });
+  const token = settings.locator('#token');
+  const test = settings.locator('#test');
+  const result = settings.locator('#result');
+  await settings.waitForFunction(() => !document.querySelector('#token').disabled, null, { timeout: 5000 });
+  assert.equal(await settings.locator('html').getAttribute('lang'), zh ? 'zh-CN' : 'en');
+  assert.equal(await token.getAttribute('type'), 'password');
+  if (!live) {
+    assert.equal(await test.isDisabled(), true);
+    await token.fill('https://api.day.app/invalid/example');
+    await test.click();
+    assert.equal(await result.getAttribute('class'), 'error');
+    assert.equal(calls.length, 0);
+    await token.fill('fake-device-key');
+    if (dark) {
+      await settings.locator('#save').click();
+      await settings.waitForSelector('#state.saved');
+      assert.equal(calls.length, 0);
+      assert.equal(await token.inputValue(), '');
+      assert.equal(key, 'fake-device-key');
+    }
+  }
+  assert.equal(await test.isEnabled(), true);
+  // A second click while busy must not enqueue another test.
+  await test.evaluate((button) => { button.click(); button.click(); });
+  await settings.waitForSelector('#result.success, #result.error', { timeout: 35000 });
+  assert.equal(await result.getAttribute('class'), 'success', await result.textContent());
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].method, 'bark/push');
+  assert.equal('callId' in calls[0], false);
+  assert.equal(await token.inputValue(), '');
+  assert.equal(await settings.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  assert.deepEqual(issues, []);
+  if (!live && process.env.SCREENSHOT_DIR) {
+    await settings.screenshot({ path: path.join(process.env.SCREENSHOT_DIR, locale + '-' + width + '.png') });
+  }
+  if (!live) {
+    assert.equal(JSON.stringify(calls).includes(key), false);
+    const push = (args) => main.evaluate(async (args) => {
+      await window.dispatch({ type: 'tool-call', tool: 'bark_send', args, callId: 'chat-1' });
+      return window.receipt;
+    }, args);
+    const fields = { icon: 'https://example.org/icon.png', url: 'app://open', level: 'passive', body: 'Ready' };
+    const receipt = await push(fields);
+    assert.equal(receipt.result.accepted, true);
+    assert.equal(calls[1].callId, 'chat-1');
+    assert.equal(calls[1].cancelWithCall, true);
+    assert.deepEqual(calls[1].params, fields);
+    assert.equal((await push({})).ok, true);
+    assert.equal((await push({ level: 'loud' })).errorCode, 'INVALID_FIELD');
+    await token.fill('replacement-key');
+    await settings.locator('#save').click();
+    await settings.waitForFunction(() => !document.querySelector('#clear').disabled);
+    assert.equal(key, 'replacement-key');
+    await settings.locator('#clear').click();
+    await settings.locator('#clear').click();
+    await settings.waitForSelector('#state.saved', { state: 'detached' });
+    assert.equal(key, undefined);
+    assert.equal(await test.isDisabled(), true);
+    console.log('PASS', locale, dark ? 'dark' : 'light', width);
+  } else {
+    console.log('LIVE', await result.textContent(), 'POST count:', dispatches);
+  }
+  await context.close();
+}
+
+(async () => {
+  if (live && !liveKey) throw new Error('Set BARK_TOKEN in your shell to run the live test.');
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  try {
+    await scenario(browser, 'zh-CN', false, 320);
+    if (!live) {
+      await scenario(browser, 'zh-CN', true, 520);
+      await scenario(browser, 'en', false, 520);
+      await scenario(browser, 'en', true, 320);
+      await scenario(browser, 'fr', false, 320);
+    }
+  } finally {
+    await browser.close();
+  }
+})().catch((error) => {
+  console.error(live ? 'Live check did not confirm acceptance. Check the device before repeating.' : error);
+  process.exitCode = 1;
+});

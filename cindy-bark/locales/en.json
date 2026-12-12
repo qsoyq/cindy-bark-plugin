@@ -1,0 +1,5 @@
+{
+  "name": "cindy-bark",
+  "description": "Send iPhone notifications via Bark. Save a device key, send a test, then customize the icon, link and alert level in chat.",
+  "whenToUse": "Send a Bark push notification to an iPhone, send a task completion alert, or push a link, image or reminder to iOS with Bark."
+}

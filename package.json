@@ -1,0 +1,17 @@
+{
+  "name": "cindy-bark-plugin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cindy community plugin for iOS notifications through Bark",
+  "scripts": {
+    "test": "node --test tests/push.test.cjs",
+    "test:browser": "node tests/browser.cjs",
+    "test:live": "node tests/browser.cjs --live"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright-core": "1.60.0"
+  }
+}

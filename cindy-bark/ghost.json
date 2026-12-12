@@ -1,0 +1,168 @@
+{
+  "schemaVersion": 3,
+  "id": "cindy-bark",
+  "name": "cindy-bark",
+  "version": "1.0.0",
+  "minCindyVersion": "0.1.176",
+  "description": "Send iPhone notifications via Bark. Save a device key, send a test, then customize the icon, link and alert level in chat.",
+  "whenToUse": "Send a Bark push notification to an iPhone, send a task completion alert, or push a link, image or reminder to iOS with Bark.",
+  "author": "qsoyq",
+  "command": "cindy-bark",
+  "entry": "main.js",
+  "launch": "on-demand",
+  "settingsHtml": "settings.html",
+  "showTaskPreferences": false,
+  "githubRelease": "qsoyq/cindy-bark-plugin",
+  "locales": {
+    "en": "locales/en.json",
+    "zh-CN": "locales/zh-CN.json"
+  },
+  "readme": {
+    "en": "README.md",
+    "zh-CN": "README.zh-CN.md"
+  },
+  "setup": {
+    "requires": [
+      {
+        "anyOf": [
+          "secret:bark_token"
+        ]
+      }
+    ]
+  },
+  "network": {
+    "hosts": [
+      "api.day.app"
+    ]
+  },
+  "node": {
+    "entry": "node/worker.cjs",
+    "protocol": "json-rpc-stdio",
+    "lifecycle": "on-demand",
+    "idleTimeoutSeconds": 30,
+    "secretBindings": [
+      {
+        "key": "bark_token",
+        "label": "Bark Device Token",
+        "hint": "Copy the device key from the Bark app. Paste only the key between api.day.app/ and the next slash.",
+        "methods": [
+          "bark/push"
+        ],
+        "url": "https://bark.day.app/#/tutorial"
+      }
+    ]
+  },
+  "tools": [
+    {
+      "name": "bark_send",
+      "description": "Send one real push via POST https://api.day.app/push to the saved device. Uses Cindy’s bundled Node worker. No files are written. Never pass a token. Returns Bark acceptance, not device delivery. Do not resend if the outcome is unknown.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "Notification text. Defaults to a short greeting from Cindy. Use body or markdown, never both."
+          },
+          "title": {
+            "type": "string",
+            "default": "Cindy",
+            "description": "Title. Defaults to Cindy."
+          },
+          "subtitle": {
+            "type": "string",
+            "description": "Optional text between title and body."
+          },
+          "group": {
+            "type": "string",
+            "default": "Cindy",
+            "description": "Notification group. Defaults to Cindy."
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "active",
+              "passive",
+              "timeSensitive",
+              "critical"
+            ],
+            "default": "active",
+            "description": "active by default. Use passive for quiet delivery, timeSensitive for timely alerts and critical only on explicit request."
+          },
+          "icon": {
+            "type": "string",
+            "description": "HTTP(S) icon URL. Defaults to the Bark icon."
+          },
+          "url": {
+            "type": "string",
+            "description": "Link to open on tap, including app links. Omit to open Bark."
+          },
+          "image": {
+            "type": "string",
+            "description": "HTTP(S) image URL for the expanded notification."
+          },
+          "sound": {
+            "type": "string",
+            "description": "Bark sound name such as minuet. Omit for the device default."
+          },
+          "soundUrl": {
+            "type": "string",
+            "description": "HTTP(S) URL of a .caf sound to play instead of the default."
+          },
+          "badge": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Set the badge count. Zero also clears Bark notifications, so use only if requested."
+          },
+          "volume": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 10,
+            "description": "Critical alert volume from 0 to 10. Defaults to 5 for critical alerts."
+          },
+          "call": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "Set to 1 only for an explicitly requested repeating ring. Normally rings once."
+          },
+          "copy": {
+            "type": "string",
+            "description": "Text copied by Bark’s Copy action. Defaults to the message body."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "alert",
+              "none"
+            ],
+            "description": "Tap behavior without a link. alert shows actions and none opens the app."
+          },
+          "isArchive": {
+            "type": "integer",
+            "enum": [
+              0,
+              1
+            ],
+            "description": "1 saves the notification in Bark history, 0 skips it. Defaults to the app setting."
+          },
+          "ttl": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Expiration time for archived messages in seconds. Omit for no custom expiration."
+          },
+          "id": {
+            "type": "string",
+            "description": "String ID for updating an existing notification. Omit to send a separate notification."
+          },
+          "markdown": {
+            "type": "string",
+            "description": "Markdown instead of plain body. Do not pass both."
+          }
+        }
+      }
+    }
+  ]
+}

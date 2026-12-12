@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>cindy-bark</title>
+  <link rel="stylesheet" href="settings.css">
+  <script defer src="settings.js"></script>
+</head>
+<body>
+  <form id="settings" autocomplete="off">
+    <div class="heading">
+      <label for="token">Bark Device Token</label>
+      <span id="state"></span>
+    </div>
+    <input type="password" id="token" autocomplete="new-password" autocapitalize="off"
+           spellcheck="false" aria-describedby="hint" disabled>
+    <p id="hint"></p>
+    <div class="actions">
+      <button type="button" id="test" class="primary" disabled></button>
+      <button type="submit" id="save" disabled></button>
+      <button type="button" id="clear" hidden></button>
+    </div>
+    <p role="status" aria-live="polite" id="result"></p>
+    <p class="note" id="note"></p>
+  </form>
+</body>
+</html>

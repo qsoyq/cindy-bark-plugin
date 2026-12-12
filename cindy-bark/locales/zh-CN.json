@@ -1,0 +1,77 @@
+{
+  "name": "cindy-bark",
+  "description": "通过 Bark 向 iPhone 推送通知。保存设备密钥后即可发送测试，在对话里还能指定图标、跳转链接和提醒级别。",
+  "whenToUse": "给 iPhone 发 Bark 推送、把任务完成提醒发到手机，或通过 Bark 向 iOS 推送消息、链接和图片。",
+  "node": {
+    "secretBindings": {
+      "bark_token": {
+        "label": "Bark Device Token",
+        "hint": "打开 Bark，在推送示例中复制 api.day.app/ 与下一个斜杠之间的设备密钥，只填密钥。"
+      }
+    }
+  },
+  "tools": {
+    "bark_send": {
+      "description": "通过 Cindy 随包 Node 进程向 https://api.day.app/push 发送一条真实通知，使用已保存的设备密钥。无需传入密钥，不写文件。成功表示 Bark 已受理，无法证明手机已显示。结果未知时不要自动重发。",
+      "parameters": {
+        "/properties/body": {
+          "description": "通知正文。省略时使用 Cindy 的简短问候。正文和 markdown 二选一。"
+        },
+        "/properties/title": {
+          "description": "标题，默认 Cindy。"
+        },
+        "/properties/subtitle": {
+          "description": "可选副标题。"
+        },
+        "/properties/group": {
+          "description": "通知分组，默认 Cindy。"
+        },
+        "/properties/level": {
+          "description": "默认 active。静默用 passive，时效性提醒用 timeSensitive。仅在明确要求重要警告时用 critical。"
+        },
+        "/properties/icon": {
+          "description": "通知图标的 HTTP(S) 地址，默认使用 Bark 图标。"
+        },
+        "/properties/url": {
+          "description": "点击后打开的链接，支持 App URL Scheme。省略时打开 Bark。"
+        },
+        "/properties/image": {
+          "description": "展开通知时显示的图片 HTTP(S) 地址。"
+        },
+        "/properties/sound": {
+          "description": "Bark 铃声名，如 minuet。省略时沿用设备设置。"
+        },
+        "/properties/soundUrl": {
+          "description": "自定义铃声的 HTTP(S) 地址，使用 .caf 格式。"
+        },
+        "/properties/badge": {
+          "description": "设置角标数。0 还会清除 Bark 通知，仅在用户要求时使用。"
+        },
+        "/properties/volume": {
+          "description": "重要警告音量，取值 0 到 10，默认 5。"
+        },
+        "/properties/call": {
+          "description": "仅在明确要求重复响铃时设为 1。默认响一次。"
+        },
+        "/properties/copy": {
+          "description": "在 Bark 中选择复制时使用的文字，默认复制正文。"
+        },
+        "/properties/action": {
+          "description": "无跳转链接时的点击行为。alert 显示操作菜单，none 只打开应用。"
+        },
+        "/properties/isArchive": {
+          "description": "1 保存到 Bark 历史记录，0 不保存，默认沿用 App 设置。"
+        },
+        "/properties/ttl": {
+          "description": "已归档消息的有效秒数。省略时不指定过期时间。"
+        },
+        "/properties/id": {
+          "description": "指定字符串 ID 可更新同一条通知，省略时独立发送。"
+        },
+        "/properties/markdown": {
+          "description": "用 Markdown 替代纯文本正文，不要同时传 body。"
+        }
+      }
+    }
+  }
+}
