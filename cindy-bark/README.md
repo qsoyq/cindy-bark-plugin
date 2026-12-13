@@ -22,3 +22,9 @@ Title and group default to `Cindy`, with `active` alerts. Notifications use the 
 The plugin requests read-only session context. Default conversation links include the task ID. The plugin omits the working directory and other context, and does not read your chat history. Cindy stores the key encrypted. At send time the bundled Node worker adds it to the JSON body and Cindy posts to `https://api.day.app/push`. Notification content and links go through Bark’s public service and Apple APNs. Avoid sending sensitive information.
 
 Bark acceptance does not guarantee that iOS displayed an alert. Check connectivity, notification permissions and Focus settings. Check your phone before repeating a request with an uncertain outcome. To disconnect, remove your key in the plugin settings.
+
+## Acknowledgments
+
+Thanks to [Finb](https://github.com/Finb) for creating [Bark](https://github.com/Finb/Bark) and making it open source, and to everyone who helps maintain it.
+
+cindy-bark is an independent third-party plugin by qsoyq and has no affiliation with the Bark team.
