@@ -87,7 +87,7 @@
     return { ok: false, errorCode, message };
   }
 
-  // Only fixed text and the validated task link may leave a task-state event.
+  // Fallback copy when the current reply has no suitable summary.
   const waiting = {
     permission: ['Approval needed', 'An action needs your permission.', '等待授权', '有一项操作需要你批准。'],
     plan_review: ['Review a plan', 'The plan is ready for your review.', '计划确认', '执行计划已准备好，请确认。'],
@@ -101,8 +101,10 @@
     completed: ['Task complete', 'This turn has finished.', '任务完成', '本轮任务已完成。']
   };
 
+  let summaryRevision = 0;
   // The host exposes a saved flag here. The device key stays with the worker.
   async function alertSettings(kind) {
+    const revision = summaryRevision;
     try {
       const response = await fetch('/kv');
       if (!response.ok) return null;
@@ -118,15 +120,106 @@
         return { skip: 'not_configured' };
       }
       const seconds = [0, 15, 30, 60, 180].includes(alerts.delaySeconds) ? alerts.delaySeconds : 15;
-      return { delay: seconds * 1000 };
+      const includeSummary = revision === summaryRevision &&
+        (!Object.hasOwn(alerts, 'includeSummary') || alerts.includeSummary === true);
+      return { delay: seconds * 1000, includeSummary };
     } catch { return null; }
   }
 
   const tasks = new Map();
   const maxAge = 60000;
+  // Cindy can finish persisting the final reply just after the task-state event.
+  const replyGrace = 500;
+
+  // Take only visible assistant text. Never stringify an event, block or attachment.
+  function replyText(content) {
+    if (typeof content === 'string') {
+      if (/^\s*[\[{]/.test(content)) {
+        try { content = JSON.parse(content); }
+        catch { return /^\s*(?:\{|\[\s*[\[{])/.test(content) ? '' : content; }
+      } else return content;
+    }
+    if (Array.isArray(content)) return content
+      .filter(block => block?.type === 'text' && typeof block.text === 'string')
+      .map(block => block.text).join('\n');
+    return (!content?.type || content.type === 'text') && typeof content?.text === 'string' ? content.text : '';
+  }
+
+  function shorten(text) {
+    const chars = [...text];
+    return chars.length <= 120 ? text : chars.slice(0, 119).join('').trimEnd() + '…';
+  }
+
+  // Filter before shortening, so truncating a credential cannot hide its format.
+  const secretLabel = /密码|密钥|口令|验证码|令牌|私钥|授权码|\b(?:token|password|passwd|api[ _-]?key|secret|cookie|authorization|otp)\b|-----BEGIN/i;
+  const secretValue = /\b(?:sk-|AKIA|eyJ)[\w-]{8,}|[\w-]{28,}|\d{6,}|\d[\d .()-]{7,}\d/i;
+  const pathOrDomain = /[\/\\]|\b(?:[a-z\d-]+\.)+[a-z]{2,}\b/i;
+  const commandOrLog = /^(?:[$%>]|\[|\{|\||Traceback\b|at \S+\s*\(|(?:DEBUG|INFO|WARN|ERROR)[: ]|(?:sudo|curl|git|npm|npx|ssh|bash|node|python3?|docker|kubectl)\s)/;
+  function summarize(content) {
+    const text = replyText(content);
+    if (!text || /<\/?(?:think(?:ing)?|analysis|tool[_-]?use|system|private)\b/i.test(text)) return;
+    const lines = [];
+    for (const raw of text.split(/\r?\n/, 64)) {
+      if (raw.length > 4096 || /^\s*(?:\x60{3}|~~~)/.test(raw)) break;
+      if (/^(?: {4}|\t)|^\s*(?:>|#{1,6}\s|\|)/.test(raw)) continue;
+      const line = raw.trim().replace(/^(?:[-*+] |\d+[.)] )/, '')
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+        .replace(/\*\*|__|~~/g, '').replace(/\x60(v?\d+(?:\.\d+)+)\x60/g, '$1').trim();
+      if (!line || !/[\p{L}\p{N}]/u.test(line)) continue;
+      const check = line.normalize('NFKC');
+      if (unsafeText.test(check) || credentials.test(check) || secretLabel.test(check) || secretValue.test(check) ||
+          pathOrDomain.test(check) || commandOrLog.test(check) || /[\x60<>\u200b-\u200f\u202a-\u202e\u2066-\u2069]/.test(check)) break;
+      lines.push(line);
+      if (lines.length === 4) break;
+    }
+    if (!lines.length) return;
+    const sentences = lines.flatMap(line => line.split(/(?<=[。！？?!])\s*|(?<=\.)\s+/u));
+    const question = sentences.find(s => /[?？]/.test(s)) ??
+      sentences.find(s => /请(?:确认|选择|提供|批准|授权|登录|完成)|\b(?:please|confirm|approve)\b/i.test(s));
+    const issue = sentences.find(s => /失败|异常|出错|错误|无法|超时|中断|受阻|故障|\b(?:fail(?:s|ed|ure)?|error|unable|cannot|blocked|timed? out|unavailable)\b/i.test(s));
+    return { lead: shorten(lines.join(' ')), question: question && shorten(question), issue: issue && shorten(issue) };
+  }
+
+  function clearSummary(entry) {
+    if (entry.expiry != null) clearTimeout(entry.expiry);
+    entry.expiry = null;
+    entry.reply = null;
+  }
+
+  async function onMessage(data) {
+    const { sessionId: id, role, messageId, createdAt } = data ?? {};
+    const entry = tasks.get(id);
+    if (!entry || entry.cancelled || entry.finished) return;
+    const at = typeof createdAt === 'number' ? createdAt : Date.parse(createdAt);
+    if (role === 'user') {
+      if (Number.isFinite(at) && at < entry.since) return;
+      entry.since = Number.isFinite(at) ? at : Date.now();
+      clearSummary(entry);
+      return;
+    }
+    if (role !== 'assistant' || typeof messageId !== 'string' || !messageId) return;
+    if (!Number.isFinite(at) || at < entry.since || (entry.reply && at < entry.reply.at) ||
+        at > Date.now() + replyGrace || Date.now() - at > maxAge) return;
+    // Reserve the latest revision before the async reads. A later edit, reply
+    // or settings change invalidates this object even if reads finish out of order.
+    clearSummary(entry);
+    const reply = { at };
+    entry.reply = reply;
+    if (entry.phase === 'running') entry.expiry = setTimeout(() => clearSummary(entry), maxAge);
+    const options = await alertSettings('includeSummary');
+    if (options?.includeSummary && tasks.get(id)?.reply === reply) reply.summary = summarize(data.content);
+  }
+
+  function summaryFor(entry) {
+    const summary = entry.reply?.summary;
+    if (entry.kind === 'completed') return summary?.lead;
+    if (entry.kind === 'error') return summary?.issue;
+    return summary?.question;
+  }
 
   function cancel(entry) {
     if (entry.timer != null) clearTimeout(entry.timer);
+    clearSummary(entry);
     entry.cancelled = true;
   }
 
@@ -138,17 +231,19 @@
 
   async function notifyTask(id, entry, due) {
     const [options, context] = await Promise.all([alertSettings(entry.kind), appContext()]);
+    const summary = options?.includeSummary && summaryFor(entry);
+    entry.finished = true;
+    clearSummary(entry);
     // A reply, new turn or settings change may have arrived during either read.
     if (!options || options.skip || entry.cancelled || Date.now() - due > maxAge) return;
     const offset = context.zh ? 2 : 0;
     const copy = notifications[entry.kind];
     await deliver(chatParams({
-      title: 'Cindy · ' + copy[offset], body: copy[offset + 1], session_context: { session_id: id }
+      title: 'Cindy · ' + copy[offset], body: summary || copy[offset + 1], session_context: { session_id: id }
     }, context), context.zh);
   }
 
   async function onTaskState(msg) {
-    if (msg.dropped > 0) for (const id of tasks.keys()) forget(id);
     const { sessionId: id, state } = msg.data ?? {};
     if (!validSession(id) || !state) return;
     const a = state.activity;
@@ -168,6 +263,11 @@
       if (phase === 'error' && a.attention !== true) cancel(previous);
       return;
     }
+    // Only hand a reply from a running turn to its next notification. Never
+    // reuse a prompt after resuming or moving to another interaction or turn.
+    const sameRun = previous?.phase === 'running' && phase !== 'running' &&
+      (previous.turn == null || turn == null || previous.turn === turn);
+    const reply = sameRun && previous.reply && changed - previous.reply.at <= maxAge ? previous.reply : null;
     forget(id);
     if (phase !== 'running' && phase !== 'completed' && phase !== 'error' &&
         !(phase === 'needs-interaction' && typeof kind === 'string' && Object.hasOwn(waiting, kind))) return;
@@ -181,13 +281,15 @@
       const closed = [...tasks].find(([, task]) => task.phase === 'completed' || task.phase === 'error');
       forget(closed?.[0] ?? tasks.keys().next().value);
     }
-    const entry = { phase, kind, turn, changed };
+    const since = sameRun ? previous.since : changed;
+    const entry = { phase, kind, turn, changed, since, reply };
     tasks.set(id, entry);
     if (phase === 'running') return;
-    if (phase !== 'needs-interaction') return notifyTask(id, entry, now);
     const options = await alertSettings(kind);
-    if (!options || options.skip || entry.cancelled) return;
-    const due = Math.min(changed, now) + options.delay;
+    if (!options || options.skip || entry.cancelled) return cancel(entry);
+    if (!options.includeSummary) clearSummary(entry);
+    const delay = phase === 'needs-interaction' ? options.delay : (options.includeSummary ? replyGrace : 0);
+    const due = Math.min(changed, now) + delay;
     if (due <= Date.now()) return notifyTask(id, entry, due);
     entry.timer = setTimeout(() => notifyTask(id, entry, due), due - Date.now());
   }
@@ -216,13 +318,17 @@
     setTimeout(() => recent.delete(key), maxAge);
     return deliver(chatParams({
       title: context.zh ? 'Cindy · 重要提醒' : 'Cindy · Important',
-      body: summary, session_context: { session_id: id }
+      body: options.includeSummary ? summary : (context.zh ? '有一项重要情况需要你查看。' : 'An important issue needs your attention.'),
+      session_context: { session_id: id }
     }, context), context.zh, callId);
   }
 
   cindy.onHostMessage(async (msg) => {
-    if (msg.type === 'event' && msg.topic === 'task-state' && msg.name === 'did-task-state-changed') {
-      return onTaskState(msg);
+    if (msg.type === 'event') {
+      if (msg.dropped > 0) for (const id of tasks.keys()) forget(id);
+      if (msg.topic === 'message' && msg.name === 'did-message-created') return onMessage(msg.data);
+      if (msg.topic === 'task-state' && msg.name === 'did-task-state-changed') return onTaskState(msg);
+      return;
     }
     if (msg.type !== 'tool-call' || !['bark_send', 'bark_alert'].includes(msg.tool)) return;
     const context = await appContext();
@@ -238,8 +344,10 @@
   const seen = new Set();
   channel.onmessage = async ({ data }) => {
     if (data?.type === 'cancel-reminders') {
+      if (!data.kind || data.kind === 'includeSummary') summaryRevision++;
       for (const entry of tasks.values()) {
-        if (!data.kind || data.kind === entry.kind) cancel(entry);
+        if (data.kind === 'includeSummary') clearSummary(entry);
+        else if (!data.kind || data.kind === entry.kind) cancel(entry);
       }
       return;
     }

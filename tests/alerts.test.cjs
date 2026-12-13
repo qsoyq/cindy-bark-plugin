@@ -36,7 +36,7 @@ function plugin(alerts) {
     send(message) { receipts.set(message.callId, message); }
   };
   vm.runInNewContext(script, {
-    cindy, BroadcastChannel, Date: { now: () => now },
+    cindy, BroadcastChannel, Date: { now: () => now, parse: Date.parse },
     setTimeout(fn, ms) { timers.set(++nextId, { fn, due: now + ms }); return nextId; },
     clearTimeout(id) { timers.delete(id); },
     async fetch(path) {
@@ -57,6 +57,11 @@ function plugin(alerts) {
   }
   return {
     host, calls, posts, event, activity,
+    message: (id, content, fields = {}, extra = {}) => dispatch({
+      type: 'event', topic: 'message', name: 'did-message-created', ts: now,
+      data: { sessionId: id, messageId: 'message-' + ++nextId, role: 'assistant', content,
+        createdAt: new Date(now).toISOString(), ...fields }, ...extra
+    }),
     wait: (id, kind = 'permission', changes) => activity(id, 'needs-interaction', { interactionKind: kind, ...changes }),
     cancel: kind => channel.onmessage({ data: { type: 'cancel-reminders', kind } }),
     async tick(ms) {
@@ -77,9 +82,10 @@ function plugin(alerts) {
   };
 }
 
-test('the resident plugin subscribes only to task state and exposes a summary-only AI tool', () => {
+test('status summaries use only task state and message events, without history or tool access', () => {
   assert.equal(manifest.launch, 'resident');
-  assert.deepEqual(manifest.subscribe, { topics: ['task-state'] });
+  assert.deepEqual(manifest.subscribe, { topics: ['task-state', 'message'] });
+  assert.equal(manifest.hostTools, undefined);
   assert.deepEqual(manifest.tools.map(t => t.name), ['bark_send', 'bark_alert']);
   const schema = manifest.tools[1].parameters;
   assert.deepEqual(Object.keys(schema.properties), ['summary']);
@@ -214,6 +220,7 @@ test('only errors needing attention send by default, completion requires an obse
   assert.equal(p.calls.length, 0);
   await p.activity('b', 'error', { attention: true });
   await p.activity('b', 'error', { attention: true });
+  await p.tick(500);
   assert.deepEqual(p.posts.map(item => item.title), ['Cindy · 任务异常']);
   p.host.config.alerts = { completed: true, error: false };
   await p.activity('c', 'error', { attention: true });
@@ -221,7 +228,201 @@ test('only errors needing attention send by default, completion requires an obse
   await p.activity('d', 'running');
   await p.activity('d', 'completed', { attention: false });
   await p.activity('d', 'completed', { attention: true });
+  await p.tick(500);
   assert.deepEqual(p.posts.map(item => item.title), ['Cindy · 任务异常', 'Cindy · 任务完成']);
+});
+
+test('summaries default on for existing preferences and never enable a disabled category', async () => {
+  const p = plugin({ completed: true, delaySeconds: 60 });
+  await p.activity('release', 'running');
+  await p.message('release', '正在检查版本号。');
+  await p.message('release', { text: '**cindy-bark v1.2.0 已发布**，24 项测试全部通过。\n[查看发布记录](https://example.org/private)',
+    attachments: [{ name: 'private.txt' }] });
+  await p.activity('release', 'completed');
+  await p.tick(500);
+  assert.equal(p.posts[0].body, 'cindy-bark v1.2.0 已发布，24 项测试全部通过。 查看发布记录');
+  assert.equal(p.posts[0].url, 'cindycn://session/release');
+  assert.doesNotMatch(JSON.stringify(p.calls), /private|检查版本号|attachments|messageId/);
+  delete p.host.config.alerts.completed;
+  await p.activity('silent', 'running');
+  await p.message('silent', 'Done.');
+  await p.activity('silent', 'completed');
+  await p.tick(1000);
+  assert.equal(p.posts.length, 1);
+});
+
+test('an edited final reply arriving after completion wins once, including structured text blocks', async () => {
+  const p = plugin({ completed: true });
+  p.host.locale = 'en';
+  await p.activity('one', 'running');
+  await p.activity('one', 'completed');
+  await p.tick(300);
+  const revision = { messageId: 'final', createdAt: new Date(start + 10).toISOString() };
+  await p.message('one', 'Draft', revision);
+  await p.message('one', JSON.stringify([
+    { type: 'thinking', text: 'private' }, { type: 'text', text: 'All checks passed.' },
+    { type: 'tool_use', text: 'command' }, { type: 'image', name: 'secret' }
+  ]), revision);
+  await p.message('one', 'Out of order', { createdAt: start });
+  await p.tick(200);
+  await p.message('one', 'Too late');
+  await p.activity('one', 'completed');
+  await p.tick(1000);
+  assert.deepEqual(p.posts.map(x => x.body), ['All checks passed.']);
+});
+
+test('waiting and error alerts select relevant sentences in their own task and survive long delays', async () => {
+  const p = plugin({ delaySeconds: 180 });
+  for (const kind of kinds) {
+    await p.activity(kind, 'running');
+    await p.message(kind, '已经检查过设置。是否要同步到其他电脑？');
+    await p.wait(kind, kind);
+  }
+  await p.activity('failed', 'running');
+  await p.message('failed', '已收到变更。GitHub Actions 构建失败，请检查依赖。');
+  await p.activity('failed', 'error', { attention: true });
+  await p.tick(500);
+  assert.deepEqual(p.posts.map(x => x.body), ['GitHub Actions 构建失败，请检查依赖。']);
+  await p.tick(179500);
+  assert.deepEqual(p.posts.slice(1).map(x => x.body), kinds.map(() => '是否要同步到其他电脑？'));
+  assert.deepEqual(p.posts.slice(1).map(x => x.url), kinds.map(k => 'cindycn://session/' + k));
+});
+
+test('disabling summaries hides previews without cancelling notifications or changing manual pushes', async () => {
+  const p = plugin({ completed: true });
+  await p.activity('a', 'running');
+  await p.message('a', 'Please approve the deployment.');
+  await p.wait('a');
+  p.host.config.alerts.includeSummary = false;
+  await p.tick(15000);
+  await p.activity('b', 'running');
+  await p.message('b', 'Private project completed.');
+  await p.activity('b', 'completed');
+  await p.tick(500);
+  assert.equal((await p.tool('Private report failed')).result.accepted, true);
+  assert.deepEqual(p.posts.map(x => x.body), ['有一项操作需要你批准。', '本轮任务已完成。', '有一项重要情况需要你查看。']);
+  assert.doesNotMatch(JSON.stringify(p.calls), /Private|deployment/);
+  assert.equal((await p.tool('Requested', 'task', {}, 'bark_send')).result.accepted, true);
+  assert.equal(p.posts.at(-1).body, 'Requested');
+  p.host.config.alerts.includeSummary = true;
+  await p.activity('c', 'running');
+  await p.message('c', 'Should we deploy?');
+  await p.wait('c', 'ask_user_question');
+  await p.cancel('includeSummary');
+  await p.tick(15000);
+  assert.equal(p.posts.at(-1).body, 'Cindy 有一个问题需要你回答。');
+});
+
+test('old turns, user input, discarded state and stale events cannot supply a summary', async () => {
+  const p = plugin({ completed: true });
+  for (const reason of ['user', 'turn', 'expired', 'gap', 'archived', 'key', 'answered', 'disabled']) {
+    await p.activity(reason, 'running');
+    p.host.config.alerts.includeSummary = reason !== 'disabled';
+    await p.message(reason, 'An old reply.');
+    p.host.config.alerts.includeSummary = true;
+    if (reason === 'user') await p.message(reason, 'A user secret', { role: 'user' });
+    if (reason === 'turn') await p.activity(reason, 'running', { turnGeneration: 2 });
+    if (reason === 'expired') await p.tick(61000);
+    if (reason === 'key') await p.cancel();
+    if (reason === 'gap') await p.message('other', 'Wrong task', {}, { dropped: 1 });
+    if (reason === 'archived') await p.event(reason, { status: 'archived' });
+    if (reason === 'answered') await p.wait(reason);
+    await p.activity(reason, 'running');
+    await p.message(reason, 'Pre-turn', { createdAt: start - 100 });
+    await p.activity(reason, 'completed');
+    await p.tick(500);
+  }
+  assert.equal(p.posts.length, 8);
+  for (const item of p.posts) assert.equal(item.body, '本轮任务已完成。');
+});
+
+test('an older settings read cannot replace the latest reply or undo a privacy change', async () => {
+  const p = plugin({ completed: true });
+  await p.activity('race', 'running');
+  let resume;
+  p.host.block = () => new Promise(resolve => { resume = resolve; });
+  const pending = p.message('race', 'First reply.');
+  delete p.host.block;
+  await p.message('race', 'New reply.');
+  await p.activity('race', 'completed');
+  resume();
+  await pending;
+  await p.tick(500);
+  assert.equal(p.posts[0].body, 'New reply.');
+  await p.activity('race', 'running');
+  p.host.block = () => new Promise(resolve => { resume = resolve; });
+  const cancelled = p.message('race', 'Should never appear.');
+  delete p.host.block;
+  await p.cancel('includeSummary');
+  resume();
+  await cancelled;
+  await p.activity('race', 'completed');
+  await p.tick(500);
+  assert.equal(p.posts[1].body, '本轮任务已完成。');
+});
+
+test('switching summaries off during the credential check keeps the AI alert generic', async () => {
+  const p = plugin();
+  let resume, reached;
+  const checking = new Promise(resolve => { reached = resolve; });
+  p.host.block = path => {
+    if (path === '/secrets') {
+      reached();
+      return new Promise(resolve => { resume = resolve; });
+    }
+  };
+  const pending = p.tool('Deployment failed.');
+  await checking;
+  p.host.config = { alerts: { includeSummary: false } };
+  await p.cancel('includeSummary');
+  resume();
+  assert.equal((await pending).result.accepted, true);
+  assert.equal(p.posts[0].body, '有一项重要情况需要你查看。');
+});
+
+test('unrelated progress, late messages from before user input and cancelled turns stay private', async () => {
+  const p = plugin({ completed: true, delaySeconds: 0 });
+  await p.activity('q', 'running');
+  await p.message('q', 'A release is in progress.');
+  await p.wait('q', 'ask_user_question');
+  await p.activity('err', 'running');
+  await p.message('err', 'All tests passed.');
+  await p.activity('err', 'error', { attention: true });
+  await p.activity('changed', 'running');
+  await p.tick(20);
+  await p.message('changed', 'New direction', { role: 'user' });
+  await p.message('changed', 'Earlier result', { createdAt: start });
+  await p.activity('changed', 'completed');
+  await p.activity('cancel', 'running');
+  await p.activity('cancel', 'completed');
+  await p.message('cancel', 'Should be cancelled.');
+  await p.event('cancel', { status: 'deleted' });
+  await p.tick(500);
+  assert.deepEqual(p.posts.map(x => x.body), ['Cindy 有一个问题需要你回答。', '一项任务运行出错，请查看。', '本轮任务已完成。']);
+});
+
+test('sensitive or non-text replies fall back, and summaries truncate by Unicode code point', async () => {
+  const p = plugin({ completed: true });
+  const unsafe = [
+    'token: example', '密钥是 abc', 'Visit https://example.org/private', 'test@example.org',
+    '日志在 /tmp/private.log', '请使用验证码 123456', 'Bearer example', 'sk-' + 'a'.repeat(42),
+    '已完成。'.repeat(40) + '密码为 abc', 'curl -H example', '~~~sh\ncat private\n~~~',
+    '<think>private thoughts</think>', '> quoted user content', { attachments: [{ name: 'private' }] },
+    { type: 'tool_use', text: 'sensitive command' }, [{ type: 'thinking', text: 'private' }]
+  ];
+  for (const input of unsafe) {
+    await p.activity('a', 'running');
+    await p.message('a', 'Earlier text');
+    await p.message('a', input);
+    await p.activity('a', 'completed');
+    await p.tick(500);
+    assert.equal(p.posts.at(-1).body, '本轮任务已完成。');
+  }
+  await p.activity('a', 'running');
+  await p.message('a', '完成 ' + '🚀'.repeat(130));
+  await p.activity('a', 'completed');
+  await p.tick(500);
+  assert.equal(p.posts.at(-1).body, '完成 ' + '🚀'.repeat(116) + '…');
 });
 
 test('AI alerts carry only a safe summary and session link and deduplicate per task for one minute', async () => {

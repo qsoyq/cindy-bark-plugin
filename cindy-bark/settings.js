@@ -4,7 +4,8 @@
   const copy = {
     en: {
       alertsTitle: 'Automatic notifications',
-      alertsHint: 'Changes save automatically. Once you save a key, Bark receives the alert and a link with the task ID. Status alerts use fixed text.',
+      alertsHint: 'Changes save automatically. Bark receives the notification and a link with the task ID.',
+      includeSummary: ['Include message summaries in notifications', 'Send up to 120 characters from the current AI reply or alert to Bark. This may appear on your lock screen. Turn off for generic notifications.'],
       alertsReadError: 'Could not load preferences. Reopen settings.',
       alertsSaveError: 'Could not save. Please try again.',
       saving: 'Saving…',
@@ -16,7 +17,7 @@
       input_handoff: ['Take over', 'Complete a manual step such as verification.'],
       error: ['Task errors', 'A task failed and needs attention.'],
       completed: ['Task completion', 'Each time a turn finishes normally.'],
-      important: ['Important AI alerts', 'When AI reports a risk or blocker, the summary can appear on your lock screen.'],
+      important: ['Important AI alerts', 'When AI reports a risk or blocker that needs your attention.'],
       delay: 'Remind me after', delays: ['Immediately', '15 seconds', '30 seconds', '1 minute', '3 minutes'],
       delayHint: 'Skip the reminder if you respond in time.',
       hint: 'Copy the key between api.day.app/ and the next slash in the example shown in Bark.',
@@ -34,7 +35,8 @@
     },
     'zh-CN': {
       alertsTitle: '自动通知',
-      alertsHint: '修改后自动保存。配置密钥后，Bark 会收到提醒和含任务 ID 的链接。状态提醒使用固定文案。',
+      alertsHint: '修改后自动保存。Bark 会收到提醒和含任务 ID 的链接。',
+      includeSummary: ['通知包含消息摘要', '从本轮 AI 回复或重要提醒中提取最多 120 字，发往 Bark，可能在锁屏显示。关闭后自动通知只显示固定文案。'],
       alertsReadError: '读取失败，请重新打开设置。',
       alertsSaveError: '保存失败，请重试。',
       saving: '正在保存…',
@@ -46,7 +48,7 @@
       input_handoff: ['人工接管', '需要你亲自操作，例如完成验证。'],
       error: ['任务异常', '任务出错并需要你关注。'],
       completed: ['任务完成', '每轮任务正常结束时提醒。'],
-      important: ['AI 重要提醒', 'AI 主动报告风险或阻塞时，摘要可能在手机锁屏上显示。'],
+      important: ['AI 重要提醒', 'AI 主动报告需要你关注的风险或阻塞。'],
       delay: '等待多久后提醒', delays: ['立即', '15 秒', '30 秒', '1 分钟', '3 分钟'],
       delayHint: '等待期间已处理的事项不再提醒。',
       hint: '打开 Bark，复制推送示例中 api.day.app/ 与下一个斜杠之间的密钥。',
@@ -100,6 +102,7 @@
     byId('alerts-hint').textContent = t.alertsHint;
     const seconds = [0, 15, 30, 60, 180];
     const groups = [
+      [null, ['includeSummary']],
       [t.waitGroup, ['permission', 'plan_review', 'ask_user_question', 'plugin_setup', 'input_handoff', 'delaySeconds']],
       [t.resultsGroup, ['error', 'completed']],
       [t.aiGroup, ['important']]
@@ -113,9 +116,11 @@
       return;
     }
     for (const [title, keys] of groups) {
-      const heading = document.createElement('h3');
-      heading.textContent = title;
-      fields.append(heading);
+      if (title) {
+        const heading = document.createElement('h3');
+        heading.textContent = title;
+        fields.append(heading);
+      }
       for (const key of keys) {
         const delay = key === 'delaySeconds';
         const [label, help] = delay ? [t.delay, t.delayHint] : t[key];

@@ -41,6 +41,7 @@ function runWorker({ method, params }, token) {
 
 async function exerciseAlerts({ main, settings, prefs, calls, zh, appUrl, session_context }) {
   const switches = settings.getByRole('switch');
+  const includeSummary = settings.locator('[name=includeSummary]');
   const delay = settings.locator('[name=delaySeconds]');
   const permission = settings.locator('[name=permission]');
   const important = settings.locator('[name=important]');
@@ -48,10 +49,12 @@ async function exerciseAlerts({ main, settings, prefs, calls, zh, appUrl, sessio
   const ready = () => settings.waitForSelector('#alerts:enabled');
   await ready();
   assert.deepEqual(await switches.evaluateAll(items => items.map(item => [item.name, item.checked])), [
+    ['includeSummary', true],
     ['permission', true], ['plan_review', true], ['ask_user_question', true], ['plugin_setup', true],
     ['input_handoff', true], ['error', true], ['completed', false], ['important', true]
   ]);
   assert.equal(await important.getAttribute('aria-label'), zh ? 'AI 重要提醒' : 'Important AI alerts');
+  assert.equal(await includeSummary.getAttribute('aria-label'), zh ? '通知包含消息摘要' : 'Include message summaries in notifications');
   assert.equal(await delay.inputValue(), '15');
   assert.deepEqual(await delay.locator('option').evaluateAll(items => items.map(item => item.value)),
     ['0', '15', '30', '60', '180']);
@@ -108,7 +111,58 @@ async function exerciseAlerts({ main, settings, prefs, calls, zh, appUrl, sessio
   assert.deepEqual(calls[before + 1].params, {
     title: zh ? 'Cindy · 重要提醒' : 'Cindy · Important', body: 'Deployment failed', url: appUrl + 'session/task-42'
   });
-  assert.doesNotMatch(JSON.stringify(prefs.data), /fake-device-key|bark_token/);
+  const ask = (id) => main.evaluate(async sessionId => {
+    await window.dispatch({ type: 'event', topic: 'task-state', name: 'did-task-state-changed',
+      data: { sessionId, state: { changedAtMs: Date.now(), activity: { phase: 'running' } } } });
+    await window.dispatch({ type: 'event', topic: 'message', name: 'did-message-created',
+      data: { sessionId, messageId: 'example', createdAt: new Date().toISOString(), role: 'assistant',
+        content: { text: 'Sync preferences to the other computer?', attachments: [{ name: 'ignored' }] } } });
+  }, id);
+  await ask('question');
+  await wait('question', 'ask_user_question');
+  assert.equal(calls[before + 2].params.body, 'Sync preferences to the other computer?');
+  await settings.locator('[name=completed]').check();
+  await ready();
+  await main.evaluate(async () => {
+    const sessionId = 'release';
+    for (const phase of ['running', 'completed']) {
+      await window.dispatch({ type: 'event', topic: 'task-state', name: 'did-task-state-changed',
+        data: { sessionId, state: { changedAtMs: Date.now(), activity: { phase, turnGeneration: 2 } } } });
+    }
+    await window.dispatch({ type: 'event', topic: 'message', name: 'did-message-created', data: {
+      sessionId, messageId: 'final', role: 'assistant', createdAt: new Date().toISOString(),
+      content: '**Build complete.** All tests passed.'
+    } });
+  });
+  await main.clock.fastForward(550);
+  await main.waitForFunction(() => window.backgroundDispatched === 3);
+  assert.deepEqual(calls[before + 3].params, {
+    title: zh ? 'Cindy · 任务完成' : 'Cindy · Task complete',
+    body: 'Build complete. All tests passed.', url: appUrl + 'session/release'
+  });
+  prefs.reject = true;
+  await includeSummary.uncheck();
+  await ready();
+  assert.equal(await includeSummary.isChecked(), true);
+  prefs.reject = false;
+  await delay.selectOption('60');
+  await ready();
+  await ask('pending-summary');
+  await wait('pending-summary', 'ask_user_question');
+  await includeSummary.uncheck();
+  await ready();
+  assert.equal(prefs.data.alerts.includeSummary, false);
+  await settings.reload();
+  await ready();
+  assert.equal(await includeSummary.isChecked(), false);
+  assert.equal(await settings.locator('[name=completed]').isChecked(), true);
+  assert.equal(await delay.inputValue(), '60');
+  await main.clock.fastForward(61000);
+  await main.waitForFunction(() => window.backgroundDispatched === 4);
+  assert.equal(calls.length, before + 5);
+  assert.equal(calls.at(-1).params.body, zh ? 'Cindy 有一个问题需要你回答。' : 'Cindy has a question for you.');
+  assert.equal(calls.at(-1).params.url, appUrl + 'session/pending-summary');
+  assert.doesNotMatch(JSON.stringify(prefs.data), /fake-device-key|bark_token|Sync preferences|ignored/);
 }
 
 async function scenario(browser, locale, dark, width, region, { links = [], opensSettings = false } = {}) {
@@ -169,10 +223,15 @@ async function scenario(browser, locale, dark, width, region, { links = [], open
     return runWorker(options, key);
   });
   await main.addInitScript((host) => {
+    window.backgroundDispatched = 0;
     window.cindy = {
       onHostMessage: (handler) => { window.dispatch = handler; },
       request: () => host,
-      node: { request: window.requestNode },
+      node: { request: async options => {
+        const response = await window.requestNode(options);
+        if (!options.callId && options.params.url.includes('session/')) window.backgroundDispatched++;
+        return response;
+      } },
       send: (message) => { window.receipt = message; }
     };
   }, appContext);
