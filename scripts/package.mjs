@@ -20,10 +20,14 @@ const before = process.env.PUSH_BEFORE;
 let changed = false;
 if (before) {
   assert.match(before, /^[0-9a-f]{40}$/);
-  const previous = /^0+$/.test(before) ? null : readManifest(before).version;
-  if (previous !== null) assert.ok(semver.gte(version, previous), 'Plugin version went backwards');
-  changed = previous !== version;
-  console.log('Plugin version:', previous, '->', version, changed ? '(release)' : '(unchanged)');
+  // A newly created branch has no previous version to upgrade from.
+  if (!/^0+$/.test(before)) {
+    const previous = readManifest(before).version;
+    const comparison = semver.compare(version, previous);
+    assert.ok(comparison >= 0, 'Plugin version went backwards');
+    changed = comparison > 0;
+    console.log('Plugin version:', previous, '->', version, changed ? '(upgraded)' : '(unchanged)');
+  }
 }
 
 // Only committed plugin files belong in a release. Reject unexpected file
