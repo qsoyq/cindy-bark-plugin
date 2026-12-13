@@ -8,13 +8,19 @@ Get a Bark notification on your iPhone when Cindy needs your input, a task fails
 
 ## Automatic notifications
 
-Review the task state subscription when installing or upgrading. Keep the Cindy desktop app running with this plugin enabled on the computer doing the work. Seven of the eight switches are on by default once a device key is saved, including after you upgrade with an existing key. Changes save automatically.
+Review the task state and message subscriptions when installing or upgrading. Keep the Cindy desktop app running with this plugin enabled on the computer doing the work. Seven of the eight alert types are on by default once a device key is saved. Changes save automatically. Upgrades preserve your alert preferences and delay.
 
 - **Needs your input** has five separate switches for action approval, plan review, questions, plugin setup and manual takeover. All five are on by default. The delay is 15 seconds. You can also choose immediate delivery, 30 seconds, 1 minute or 3 minutes. Responding, cancelling or turning off that category during the delay clears the pending reminder. Each continuous wait triggers at most one alert.
 - **Task errors** is on by default for failed tasks that need attention. **Task completion** is off by default. Enable it to hear when the plugin sees a turn finish normally.
 - **Important AI alerts** is on by default. AI can call `bark_alert` to report a confirmed deployment failure, outage, data risk or blocker in up to 120 characters. This depends on the agent's judgment and tool use. It can miss important events. Identical summaries in the same task are suppressed for 60 seconds. Turning it off leaves manual notifications available.
 
-Task results and AI alerts skip the delay. Events missed during downtime, restarts or delivery gaps might never arrive.
+Task results and AI alerts skip the input delay. Events missed during downtime, restarts or delivery gaps might never arrive.
+
+### Include message summaries in notifications
+
+This option is on by default, including after an upgrade. For completed tasks, the plugin takes a short excerpt from the latest AI reply in the current turn. For input requests and errors, it looks for a question, request or error description in the reply. Important AI alerts use the summary provided by the agent. Up to 120 characters go to Bark and may appear on the lock screen.
+
+State notifications use generic text if a suitable excerpt is unavailable or looks sensitive. Filtering cannot catch every private detail. Turn this option off to use generic text for all eight automatic alert types. Conversation links, manual pushes and test notifications still work.
 
 ## Try it
 
@@ -29,7 +35,7 @@ Title and group default to `Cindy`, with `active` alerts. Notifications use the 
 
 ## Privacy and delivery
 
-The plugin subscribes only to task state and does not read chat history. The seven state notifications use fixed text and omit questions, logs and commands. Chat tools use read-only session context for links. Default links include the task ID and omit the working directory. AI alerts send the agent's summary to Bark and it may appear on the lock screen.
+The plugin subscribes to task state and message events. Cindy delivers both user and assistant messages. The plugin ignores user text, attachments and thinking blocks. It extracts excerpts locally without fetching chat history or calling a model. Turning off summaries clears pending excerpts and stops extraction. Cindy still delivers the events. Conversation links include the task ID and omit the working directory.
 
 Cindy stores the key encrypted. At send time the bundled Node worker adds it to the JSON body and Cindy posts to `https://api.day.app/push`. Notification content and links go through Bark’s public service and Apple APNs. Avoid sending sensitive information.
 
