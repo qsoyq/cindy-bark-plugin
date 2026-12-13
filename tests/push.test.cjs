@@ -31,7 +31,8 @@ test('POST /push carries the key only in JSON, preserves Unicode and uses defaul
   assert.equal(sent[0].method, 'POST');
   assert.match(sent[0].headers['Content-Type'], /^application\/json/);
   assert.deepEqual(JSON.parse(sent[0].body), {
-    ...message, title: 'Cindy', group: 'Cindy', level: 'active', device_key: key
+    ...message, title: 'Cindy', group: 'Cindy', level: 'active',
+    icon: 'https://cindy.cn/apple-icon.png', device_key: key
   });
 });
 
