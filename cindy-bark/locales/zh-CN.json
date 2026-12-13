@@ -1,7 +1,7 @@
 {
   "name": "cindy-bark",
-  "description": "通过 Bark 向 iPhone 推送通知。保存设备密钥后即可发送测试，在对话里还能指定图标、跳转链接和提醒级别。",
-  "whenToUse": "给 iPhone 发 Bark 推送、把任务完成提醒发到手机，或通过 Bark 向 iOS 推送消息、链接和图片。",
+  "description": "Cindy 等待你处理、任务出错或 AI 发现重要风险时，通过 Bark 提醒你的 iPhone。八类提醒可单独开关，轻点返回对话。",
+  "whenToUse": "通过 Bark 给 iPhone 推送消息、提醒、链接或图片。AI 主动报告需要用户及时关注的重要情况，例如已确认的构建或部署失败、服务异常、数据风险、无法自行解决的阻塞。",
   "node": {
     "secretBindings": {
       "bark_token": {
@@ -12,7 +12,7 @@
   },
   "tools": {
     "bark_send": {
-      "description": "通过 Cindy 随包 Node 进程向 https://api.day.app/push 发送一条真实通知，使用已保存的设备密钥。无需传入密钥，不写文件。成功表示 Bark 已受理，无法证明手机已显示。结果未知时不要自动重发。",
+      "description": "按用户要求，通过已保存的密钥向 https://api.day.app/push 发送一条 Bark 通知，不写文件。AI 主动报信使用 bark_alert。不得绕过已关闭的提醒或重发结果未知的通知。",
       "parameters": {
         "/properties/body": {
           "description": "通知正文。省略时使用 Cindy 的简短问候。正文和 markdown 二选一。"
@@ -70,6 +70,14 @@
         },
         "/properties/markdown": {
           "description": "用 Markdown 替代纯文本正文，不要同时传 body。"
+        }
+      }
+    },
+    "bark_alert": {
+      "description": "发现已核实且需要用户及时处理的部署失败、服务故障、数据风险或无法自行解决的阻塞时，主动提醒一次。跳过普通进度、临时错误和已有的 Cindy 确认或任务状态提醒。通过已保存的密钥向 https://api.day.app/push 发送摘要和当前任务链接，不写文件。已跳过或结果未知时不要重发或改用 bark_send。",
+      "parameters": {
+        "/properties/summary": {
+          "description": "用一句话说明情况和建议操作，最多 120 字。锁屏可见，不含密钥、原始日志、命令、路径、链接或隐私信息。"
         }
       }
     }

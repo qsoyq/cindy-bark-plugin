@@ -3,6 +3,22 @@
 
   const copy = {
     en: {
+      alertsTitle: 'Automatic notifications',
+      alertsHint: 'Changes save automatically. Once you save a key, Bark receives the alert and a link with the task ID. Status alerts use fixed text.',
+      alertsReadError: 'Could not load preferences. Reopen settings.',
+      alertsSaveError: 'Could not save. Please try again.',
+      saving: 'Saving…',
+      waitGroup: 'Needs your input', resultsGroup: 'Task results', aiGroup: 'Proactive alerts',
+      permission: ['Approve an action', 'A task needs your permission.'],
+      plan_review: ['Review a plan', 'Confirm a plan before work continues.'],
+      ask_user_question: ['Answer a question', 'Cindy needs a choice or more information.'],
+      plugin_setup: ['Set up a plugin', 'Finish signing in or configuring a plugin.'],
+      input_handoff: ['Take over', 'Complete a manual step such as verification.'],
+      error: ['Task errors', 'A task failed and needs attention.'],
+      completed: ['Task completion', 'Each time a turn finishes normally.'],
+      important: ['Important AI alerts', 'When AI reports a risk or blocker, the summary can appear on your lock screen.'],
+      delay: 'Remind me after', delays: ['Immediately', '15 seconds', '30 seconds', '1 minute', '3 minutes'],
+      delayHint: 'Skip the reminder if you respond in time.',
       hint: 'Copy the key between api.day.app/ and the next slash in the example shown in Bark.',
       note: 'Cindy stores your key securely. A test sends one real notification via api.day.app. Messages default to the Cindy group and active alerts.',
       empty: 'Not set', saved: 'Saved', enter: 'Paste the device key', replace: 'Enter a new key to replace the saved one',
@@ -17,6 +33,22 @@
       unknown: 'Delivery is uncertain. Check your iPhone before sending again.'
     },
     'zh-CN': {
+      alertsTitle: '自动通知',
+      alertsHint: '修改后自动保存。配置密钥后，Bark 会收到提醒和含任务 ID 的链接。状态提醒使用固定文案。',
+      alertsReadError: '读取失败，请重新打开设置。',
+      alertsSaveError: '保存失败，请重试。',
+      saving: '正在保存…',
+      waitGroup: '需要我处理', resultsGroup: '任务结果', aiGroup: '主动提醒',
+      permission: ['操作授权', '有操作需要你批准。'],
+      plan_review: ['计划确认', '执行计划等待你确认。'],
+      ask_user_question: ['等待回答', 'Cindy 需要你选择或补充信息。'],
+      plugin_setup: ['插件配置', '需要你完成插件登录、授权或配置。'],
+      input_handoff: ['人工接管', '需要你亲自操作，例如完成验证。'],
+      error: ['任务异常', '任务出错并需要你关注。'],
+      completed: ['任务完成', '每轮任务正常结束时提醒。'],
+      important: ['AI 重要提醒', 'AI 主动报告风险或阻塞时，摘要可能在手机锁屏上显示。'],
+      delay: '等待多久后提醒', delays: ['立即', '15 秒', '30 秒', '1 分钟', '3 分钟'],
+      delayHint: '等待期间已处理的事项不再提醒。',
       hint: '打开 Bark，复制推送示例中 api.day.app/ 与下一个斜杠之间的密钥。',
       note: '密钥由 Cindy 加密保存。测试会通过 api.day.app 发送一条真实通知。默认分组为 Cindy，提醒级别为 active。',
       empty: '未配置', saved: '已保存', enter: '粘贴设备密钥', replace: '输入新密钥可替换已保存的密钥',
@@ -44,6 +76,96 @@
   let busy = true;
   let confirming = false;
   let resetTimer;
+
+  function cancelReminders(kind) {
+    const channel = new BroadcastChannel('cindy-bark.settings');
+    channel.postMessage({ type: 'cancel-reminders', kind });
+    channel.close();
+  }
+
+  async function readConfig() {
+    const response = await fetch('/kv');
+    if (!response.ok) throw new Error();
+    const cfg = await response.json();
+    for (const value of [cfg, cfg?.alerts]) {
+      if (value !== undefined && (!value || typeof value !== 'object' || Array.isArray(value))) throw new Error();
+    }
+    return cfg;
+  }
+
+  async function initAlerts() {
+    const fields = byId('alerts');
+    const status = byId('alerts-status');
+    byId('alerts-title').textContent = t.alertsTitle;
+    byId('alerts-hint').textContent = t.alertsHint;
+    const seconds = [0, 15, 30, 60, 180];
+    const groups = [
+      [t.waitGroup, ['permission', 'plan_review', 'ask_user_question', 'plugin_setup', 'input_handoff', 'delaySeconds']],
+      [t.resultsGroup, ['error', 'completed']],
+      [t.aiGroup, ['important']]
+    ];
+    let alerts;
+    try {
+      alerts = (await readConfig()).alerts ?? {};
+    } catch {
+      status.textContent = t.alertsReadError;
+      status.className = 'error';
+      return;
+    }
+    for (const [title, keys] of groups) {
+      const heading = document.createElement('h3');
+      heading.textContent = title;
+      fields.append(heading);
+      for (const key of keys) {
+        const delay = key === 'delaySeconds';
+        const [label, help] = delay ? [t.delay, t.delayHint] : t[key];
+        const row = document.createElement('label');
+        const description = document.createElement('span');
+        const hint = document.createElement('small');
+        hint.textContent = help;
+        description.append(label, hint);
+        const control = document.createElement(delay ? 'select' : 'input');
+        control.name = key;
+        control.setAttribute('aria-label', label);
+        if (delay) {
+          seconds.forEach((value, i) => control.add(new Option(t.delays[i], value)));
+          control.value = seconds.includes(alerts[key]) ? alerts[key] : 15;
+        } else {
+          control.type = 'checkbox';
+          control.setAttribute('role', 'switch');
+          control.checked = Object.hasOwn(alerts, key) ? alerts[key] === true : key !== 'completed';
+        }
+        row.append(description, control);
+        fields.append(row);
+      }
+    }
+    fields.disabled = false;
+    fields.addEventListener('change', async ({ target }) => {
+      const key = target.name;
+      const delay = key === 'delaySeconds';
+      const value = delay ? Number(target.value) : target.checked;
+      fields.disabled = true;
+      status.className = '';
+      status.textContent = t.saving;
+      try {
+        // PUT replaces the whole object. Preserve unrelated settings.
+        const cfg = await readConfig();
+        const next = { ...cfg.alerts, [key]: value };
+        const response = await fetch('/kv', { method: 'PUT', body: JSON.stringify({ ...cfg, alerts: next }) });
+        if (!response.ok) throw new Error();
+        alerts = next;
+        if (value === false) cancelReminders(key);
+        status.textContent = t.saved;
+      } catch {
+        if (delay) target.value = seconds.includes(alerts[key]) ? alerts[key] : 15;
+        else target.checked = !value;
+        status.className = 'error';
+        status.textContent = t.alertsSaveError;
+      } finally {
+        fields.disabled = false;
+      }
+    });
+  }
 
   function show(text, kind = '') {
     result.className = kind;
@@ -76,6 +198,7 @@
     } catch { /* English fallback */ }
     byId('hint').textContent = t.hint;
     byId('note').textContent = t.note;
+    void initAlerts();
     show(t.loading);
     try {
       const response = await fetch('/secrets');
@@ -151,6 +274,7 @@
           : { method: 'PUT', body: JSON.stringify({ value: token.value.trim() }) });
         token.value = '';
         if (!(await pending).ok) throw new Error();
+        cancelReminders();
         saved = !clearing;
         render();
         show(clearing ? t.removed : t.stored, 'success');

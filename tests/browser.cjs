@@ -39,10 +39,83 @@ function runWorker({ method, params }, token) {
   });
 }
 
+async function exerciseAlerts({ main, settings, prefs, calls, zh, appUrl, session_context }) {
+  const switches = settings.getByRole('switch');
+  const delay = settings.locator('[name=delaySeconds]');
+  const permission = settings.locator('[name=permission]');
+  const important = settings.locator('[name=important]');
+  const status = settings.locator('#alerts-status');
+  const ready = () => settings.waitForSelector('#alerts:enabled');
+  await ready();
+  assert.deepEqual(await switches.evaluateAll(items => items.map(item => [item.name, item.checked])), [
+    ['permission', true], ['plan_review', true], ['ask_user_question', true], ['plugin_setup', true],
+    ['input_handoff', true], ['error', true], ['completed', false], ['important', true]
+  ]);
+  assert.equal(await important.getAttribute('aria-label'), zh ? 'AI 重要提醒' : 'Important AI alerts');
+  assert.equal(await delay.inputValue(), '15');
+  assert.deepEqual(await delay.locator('option').evaluateAll(items => items.map(item => item.value)),
+    ['0', '15', '30', '60', '180']);
+  await main.clock.install();
+  const before = calls.length;
+  const wait = (id, kind) => main.evaluate(([sessionId, interactionKind]) => window.dispatch({
+    type: 'event', topic: 'task-state', name: 'did-task-state-changed',
+    data: { sessionId, state: { changedAtMs: Date.now(), activity: { phase: 'needs-interaction', interactionKind } } }
+  }), [id, kind]);
+  await wait('pending', 'permission');
+  await permission.uncheck();
+  await ready();
+  assert.equal(prefs.data.alerts.permission, false);
+  assert.equal(await status.innerText(), zh ? '已保存' : 'Saved');
+  await permission.check();
+  await ready();
+  await main.clock.fastForward(16000);
+  await delay.selectOption('0');
+  await ready();
+  prefs.reject = true;
+  await important.uncheck();
+  await ready();
+  assert.equal(await status.getAttribute('class'), 'error');
+  assert.equal(await important.isChecked(), true);
+  await delay.selectOption('60');
+  await ready();
+  assert.equal(await delay.inputValue(), '0');
+  prefs.reject = false;
+  await important.uncheck();
+  await ready();
+  assert.deepEqual(prefs.data, { unrelated: 42, alerts: { future: false, permission: true, delaySeconds: 0, important: false } });
+  await settings.reload();
+  await ready();
+  assert.equal(await important.isChecked(), false);
+  assert.equal(await delay.inputValue(), '0');
+  assert.equal(await settings.locator('#token').inputValue(), '');
+  assert.equal(calls.length, before);
+  await wait('background', 'plan_review');
+  assert.equal(calls.length, before + 1);
+  assert.equal('callId' in calls[before], false);
+  assert.equal(calls[before].params.title, zh ? 'Cindy · 计划确认' : 'Cindy · Review a plan');
+  assert.equal(calls[before].params.url, appUrl + 'session/background');
+  const alert = () => main.evaluate(async (session_context) => {
+    await window.dispatch({ type: 'tool-call', tool: 'bark_alert', callId: 'ai-1',
+      args: { summary: 'Deployment failed', session_context } });
+    return window.receipt.result;
+  }, session_context);
+  assert.deepEqual(await alert(), { accepted: false, skipped: 'disabled' });
+  await important.check();
+  await ready();
+  assert.equal((await alert()).accepted, true);
+  assert.equal(calls.length, before + 2);
+  assert.equal(calls[before + 1].callId, 'ai-1');
+  assert.deepEqual(calls[before + 1].params, {
+    title: zh ? 'Cindy · 重要提醒' : 'Cindy · Important', body: 'Deployment failed', url: appUrl + 'session/task-42'
+  });
+  assert.doesNotMatch(JSON.stringify(prefs.data), /fake-device-key|bark_token/);
+}
+
 async function scenario(browser, locale, dark, width, region, { links = [], opensSettings = false } = {}) {
   const zh = locale === 'zh-CN';
   const appUrl = region === 'cn' ? 'cindycn://' : 'cindy://';
   let key = liveKey;
+  const prefs = { data: { unrelated: 42, alerts: { future: false } } };
   const calls = [];
   const issues = [];
   const context = await browser.newContext({
@@ -55,6 +128,12 @@ async function scenario(browser, locale, dark, width, region, { links = [], open
     const file = url.pathname;
     if (url.origin !== origin) return route.abort();
     if (file === '/app-context') return route.fulfill({ json: appContext });
+    if (file === '/kv' && request.method() === 'GET') return route.fulfill({ json: prefs.data });
+    if (file === '/kv' && request.method() === 'PUT' && !live) {
+      if (prefs.reject) return route.fulfill({ status: 500 });
+      prefs.data = request.postDataJSON();
+      return route.fulfill({ status: 204 });
+    }
     if (file === '/secrets') return route.fulfill({ json: [{ key: 'bark_token', saved: !!key }] });
     if (file === '/secrets/bark_token' && !live) {
       key = request.method() === 'DELETE' ? undefined : request.postDataJSON().value;
@@ -149,7 +228,8 @@ async function scenario(browser, locale, dark, width, region, { links = [], open
   assert.equal(await settings.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   assert.deepEqual(issues, []);
   if (!live && process.env.SCREENSHOT_DIR) {
-    await settings.screenshot({ path: path.join(process.env.SCREENSHOT_DIR, locale + '-' + width + '.png') });
+    await settings.screenshot({ fullPage: true, path: path.join(process.env.SCREENSHOT_DIR,
+      locale + '-' + width + (dark ? '-dark' : '-light') + '.png') });
   }
   if (!live) {
     assert.equal(JSON.stringify(calls).includes(key), false);
@@ -170,6 +250,7 @@ async function scenario(browser, locale, dark, width, region, { links = [], open
     assert.equal((await push({})).ok, true);
     assert.equal(calls[3].params.url, appUrl);
     assert.equal((await push({ level: 'loud' })).errorCode, 'INVALID_FIELD');
+    await exerciseAlerts({ main, settings, prefs, calls, zh, appUrl, session_context });
     await token.fill('replacement-key');
     await settings.locator('#save').click();
     await settings.waitForFunction(() => !document.querySelector('#clear').disabled);
@@ -179,6 +260,7 @@ async function scenario(browser, locale, dark, width, region, { links = [], open
     await settings.waitForSelector('#state.saved', { state: 'detached' });
     assert.equal(key, undefined);
     assert.equal(await test.isDisabled(), true);
+    assert.deepEqual(issues, []);
     console.log('PASS', locale, dark ? 'dark' : 'light', width, calls[0].params.url);
   } else {
     console.log('LIVE', await result.textContent(), 'POST count:', dispatches);

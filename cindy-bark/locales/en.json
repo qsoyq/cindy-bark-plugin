@@ -1,5 +1,5 @@
 {
   "name": "cindy-bark",
-  "description": "Send iPhone notifications via Bark. Save a device key, send a test, then customize the icon, link and alert level in chat.",
-  "whenToUse": "Send a Bark push notification to an iPhone, send a task completion alert, or push a link, image or reminder to iOS with Bark."
+  "description": "Get Bark notifications on your iPhone when Cindy needs input or a task fails. Customize eight alert types and tap to return to the conversation.",
+  "whenToUse": "Send a Bark notification, link, image or reminder to an iPhone. Proactively flag a verified build or deployment failure, service issue, data risk or unresolved blocker needing the user’s attention."
 }
