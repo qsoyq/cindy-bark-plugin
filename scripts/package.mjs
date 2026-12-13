@@ -7,10 +7,11 @@ import { formatReleaseNotes } from './release-notes.mjs';
 
 const run = (command, ...args) => execFileSync(command, args, { encoding: 'utf8' });
 const git = (...args) => run('git', '-c', 'core.autocrlf=false', ...args);
+// Keep the source path stable so PUSH_BEFORE can still read pre-rename versions.
 const readManifest = (ref) => JSON.parse(git('show', ref + ':cindy-bark/ghost.json'));
 const manifest = readManifest('HEAD');
 const { id, version } = manifest;
-assert.equal(id, 'cindy-bark');
+assert.equal(id, 'bark-push');
 assert.equal(manifest.githubRelease, 'qsoyq/cindy-bark-plugin');
 assert.ok(typeof version === 'string' && version.length <= 32 && semver.valid(version) === version,
   'Use a canonical SemVer, e.g. 1.2.3 or 1.2.3-beta.1');

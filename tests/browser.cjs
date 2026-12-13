@@ -215,8 +215,8 @@ async function scenario(browser, locale, dark, width, region, { links = [], open
   await main.exposeFunction('requestNode', (options) => {
     if (calls.length === 0) {
       assert.equal(options.params.title, zh ? 'Cindy · Bark 测试' : 'Cindy · Bark test');
-      assert.equal(options.params.body, zh ? '这是一条来自 cindy-bark 的测试通知。' : 'This is a test notification from cindy-bark.');
-      assert.equal(options.params.url, opensSettings ? appUrl + 'plugins/cindy-bark' : appUrl);
+      assert.equal(options.params.body, zh ? '这是一条来自 bark-push 的测试通知。' : 'This is a test notification from bark-push.');
+      assert.equal(options.params.url, opensSettings ? appUrl + 'plugins/bark-push' : appUrl);
       assert.equal('settingsLinks' in options.params, false);
     }
     calls.push(options);
@@ -278,7 +278,7 @@ async function scenario(browser, locale, dark, width, region, { links = [], open
   await settings.waitForSelector('#result.success, #result.error', { timeout: 35000 });
   assert.equal(await result.getAttribute('class'), 'success', await result.textContent());
   assert.match(await result.textContent(), opensSettings
-    ? (zh ? /返回 cindy-bark 设置页/ : /return to cindy-bark settings/)
+    ? (zh ? /返回 bark-push 设置页/ : /return to bark-push settings/)
     : (zh ? /打开 Cindy/ : /opens Cindy/));
   assert.equal(calls.length, 1);
   assert.equal(calls[0].method, 'bark/push');
@@ -338,15 +338,15 @@ async function scenario(browser, locale, dark, width, region, { links = [], open
       await scenario(browser, 'en', true, 320, 'global');
       await scenario(browser, 'fr', false, 320);
       await scenario(browser, 'zh-CN', true, 320, 'cn', {
-        links: [['al:ios:url', 'cindy://plugins/cindy-bark'], ['al:iphone:url', 'cindycn://plugins/cindy-bark']],
+        links: [['al:ios:url', 'cindy://plugins/bark-push'], ['al:iphone:url', 'cindycn://plugins/bark-push']],
         opensSettings: true
       });
       await scenario(browser, 'en', false, 320, 'global', {
-        links: [['al:ios:url', 'cindy://plugins/cindy-bark']], opensSettings: true
+        links: [['al:ios:url', 'cindy://plugins/bark-push']], opensSettings: true
       });
       await scenario(browser, 'zh-CN', false, 320, 'global', {
-        links: [['al:ios:url', 'cindy://plugins/other'], ['al:ios:url', 'cindycn://plugins/cindy-bark'],
-          ['al:ios:url', 'https://example.org/settings'], ['al:android:url', 'cindy://plugins/cindy-bark']]
+        links: [['al:ios:url', 'cindy://plugins/cindy-bark'], ['al:ios:url', 'cindycn://plugins/bark-push'],
+          ['al:ios:url', 'https://example.org/settings'], ['al:android:url', 'cindy://plugins/bark-push']]
       });
     }
   } finally {

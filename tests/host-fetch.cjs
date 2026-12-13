@@ -12,8 +12,8 @@ globalThis.cindy = {
       if (payload.device_key !== 'fake-device-key') throw new Error();
       return { ok: true, status: 200, body: '{"code":200}' };
     }
-    if (payload.title !== 'Cindy · Bark 测试' || payload.body !== '这是一条来自 cindy-bark 的测试通知。'
-        || !['cindy://', 'cindycn://', 'cindy://plugins/cindy-bark', 'cindycn://plugins/cindy-bark'].includes(payload.url)
+    if (payload.title !== 'Cindy · Bark 测试' || payload.body !== '这是一条来自 bark-push 的测试通知。'
+        || !['cindy://', 'cindycn://', 'cindy://plugins/bark-push', 'cindycn://plugins/bark-push'].includes(payload.url)
         || payload.level !== 'active' || payload.group !== 'Cindy') throw new Error();
     try {
       const response = await globalThis.fetch(url, {

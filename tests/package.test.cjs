@@ -28,7 +28,7 @@ test('release notes group changes by line and keep the install link and checksum
 });
 
 test('package the committed version and compare the whole push', (t) => {
-  const cwd = mkdtempSync(join(tmpdir(), 'cindy-bark-test-'));
+  const cwd = mkdtempSync(join(tmpdir(), 'bark-push-test-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
   const run = (command, ...args) => execFileSync(command, args, { cwd, encoding: 'utf8' }).trim();
   const git = (...args) => run('git', ...args);
@@ -58,7 +58,13 @@ test('package the committed version and compare the whole push', (t) => {
     recursive: true, filter: (file) => !file.endsWith('.cindy')
   });
   setVersion('1.0.0');
+  const current = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  writeFileSync(manifestPath, JSON.stringify({ ...current, id: 'cindy-bark', command: 'cindy-bark', name: 'cindy-bark' }));
+  const legacy = commit();
+  writeFileSync(manifestPath, JSON.stringify(current));
   const start = commit();
+  // A new ID alone must never publish. Compare versions even across the rename.
+  assert.match(build(legacy), /version=1\.0\.0\nchanged=false/);
   writeFileSync(join(cwd, 'cindy-bark/.env'), 'ignored');
   setVersion('9.9.9');
   assert.match(build(start), /version=1\.0\.0\nchanged=false/);
@@ -70,14 +76,21 @@ test('package the committed version and compare the whole push', (t) => {
   const beta = commit();
   const output = build(start);
   assert.match(output, /version=1\.0\.1-beta\.1\nchanged=true\nsha256=[0-9a-f]{64}/);
+  assert.equal(build(legacy), output);
   const notes = readFileSync(join(cwd, 'dist/notes.md'), 'utf8');
   assert.match(notes, /^### 更新内容\n\n- /);
   assert.ok(notes.includes('/blob/v1.0.1-beta.1/README.md)'));
   assert.ok(notes.endsWith('- SHA-256 `' + output.match(/sha256=([a-f0-9]{64})/)[1] + '`\n'));
-  const archive = 'dist/cindy-bark-1.0.1-beta.1.cindy';
+  const archive = 'dist/bark-push-1.0.1-beta.1.cindy';
   const names = run('unzip', '-Z1', archive).split('\n').sort();
   assert.deepEqual(names, git('ls-tree', '-r', '--name-only', 'HEAD:cindy-bark').split('\n').sort());
   const packaged = JSON.parse(run('unzip', '-p', archive, 'ghost.json'));
+  assert.equal(packaged.id, 'bark-push');
+  assert.equal(packaged.command, packaged.id);
+  assert.equal(packaged.name, packaged.id);
+  for (const locale of Object.values(packaged.locales)) {
+    assert.equal(JSON.parse(run('unzip', '-p', archive, locale)).name, packaged.name);
+  }
   assert.equal(packaged.version, '1.0.1-beta.1');
   assert.equal(packaged.icon, 'icon.png');
   assert.ok(names.includes(packaged.icon));

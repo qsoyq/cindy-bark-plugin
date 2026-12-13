@@ -12,7 +12,7 @@
     return {
       zh: (context?.uiLocale ?? context?.locale) === 'zh-CN',
       appUrl,
-      settingsUrl: ['cn', 'global'].includes(context?.region) ? appUrl + 'plugins/cindy-bark' : null
+      settingsUrl: ['cn', 'global'].includes(context?.region) ? appUrl + 'plugins/bark-push' : null
     };
   }
 
@@ -340,7 +340,7 @@
 
   // Only the readiness probe is repeated during a cold start. The settings
   // channel accepts no credentials, call IDs or user-specified message data.
-  const channel = new BroadcastChannel('cindy-bark.settings');
+  const channel = new BroadcastChannel('bark-push.settings');
   const seen = new Set();
   channel.onmessage = async ({ data }) => {
     if (data?.type === 'cancel-reminders') {
@@ -368,7 +368,7 @@
     const outcome = await deliver({
       url: opensSettings ? settingsUrl : appUrl,
       title: zh ? 'Cindy · Bark 测试' : 'Cindy · Bark test',
-      body: zh ? '这是一条来自 cindy-bark 的测试通知。' : 'This is a test notification from cindy-bark.'
+      body: zh ? '这是一条来自 bark-push 的测试通知。' : 'This is a test notification from bark-push.'
     }, zh);
     channel.postMessage({ type: 'result', id, opensSettings, ...outcome });
   };

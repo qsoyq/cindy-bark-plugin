@@ -31,7 +31,10 @@ function plugin(region) {
     send() {}
   };
   class BroadcastChannel {
-    constructor() { settings = this; }
+    constructor(name) {
+      assert.equal(name, manifest.id + '.settings');
+      settings = this;
+    }
     postMessage() {}
   }
   vm.runInNewContext(script, { cindy, BroadcastChannel, setTimeout() {} });
@@ -44,7 +47,7 @@ function plugin(region) {
 }
 
 test('a test prefers the current plugin settings link for the active edition, once per click', async () => {
-  const links = ['cindy://plugins/cindy-bark', 'cindycn://plugins/cindy-bark'];
+  const links = ['cindy://plugins/bark-push', 'cindycn://plugins/bark-push'];
   for (const [region, app] of [['global', 'cindy://'], ['cn', 'cindycn://']]) {
     const client = plugin(region);
     await Promise.all([client.test(links), client.test(links)]);
@@ -61,10 +64,10 @@ test('a test prefers the current plugin settings link for the active edition, on
 
 test('invalid, unrelated, or wrong-edition settings links fall back without a second POST', async () => {
   const candidates = [
-    undefined, null, [], 'cindy://plugins/cindy-bark', [null, 42], ['cindycn://plugins/cindy-bark'],
-    ['cindy://plugins/another-plugin'], ['cindy://session/old-task'], ['cindy://plugins'],
-    ['cindy://plugins/cindy-bark?device=somewhere'], ['cindy://plugins/cindy-bark#settings'],
-    ['cindy-ghost://cindy-bark/settings.html'], ['https://example.org/settings'], ['javascript:alert(1)']
+    undefined, null, [], 'cindy://plugins/bark-push', [null, 42], ['cindycn://plugins/bark-push'],
+    ['cindy://plugins/cindy-bark'], ['cindy://plugins/another-plugin'], ['cindy://session/old-task'], ['cindy://plugins'],
+    ['cindy://plugins/bark-push?device=somewhere'], ['cindy://plugins/bark-push#settings'],
+    ['cindy-ghost://bark-push/settings.html'], ['https://example.org/settings'], ['javascript:alert(1)']
   ];
   for (const links of candidates) {
     const client = plugin('global');
@@ -72,7 +75,7 @@ test('invalid, unrelated, or wrong-edition settings links fall back without a se
     assert.deepEqual(client.payloads.map(item => item.url), ['cindy://']);
   }
   const unavailable = plugin(null);
-  await unavailable.test(['cindy://plugins/cindy-bark']);
+  await unavailable.test(['cindy://plugins/bark-push']);
   assert.deepEqual(unavailable.payloads.map(item => item.url), ['cindy://']);
 });
 
