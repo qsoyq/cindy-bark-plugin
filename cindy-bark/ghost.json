@@ -2,8 +2,8 @@
   "schemaVersion": 3,
   "id": "cindy-bark",
   "name": "cindy-bark",
-  "version": "1.1.2",
-  "releaseNotes": "对话推送和设置页测试通知默认使用 Cindy 官方图标。对话推送仍可通过 icon 指定其他图标。",
+  "version": "1.1.3",
+  "releaseNotes": "对话推送和设置页测试通知的默认图标从网站图标改为 Cindy 官方虚拟形象头像。对话推送仍可通过 icon 指定其他图标。",
   "minCindyVersion": "0.1.176",
   "description": "Send iPhone notifications via Bark. Save a device key, send a test, then customize the icon, link and alert level in chat.",
   "whenToUse": "Send a Bark push notification to an iPhone, send a task completion alert, or push a link, image or reminder to iOS with Bark.",
@@ -93,8 +93,8 @@
           },
           "icon": {
             "type": "string",
-            "default": "https://cindy.cn/apple-icon.png",
-            "description": "HTTP(S) icon URL. Defaults to the official Cindy icon."
+            "default": "https://raw.githubusercontent.com/makecindy/cindy/main/apps/desktop/resources/companion-preset-avatars/cindy.png",
+            "description": "HTTP(S) icon URL. Defaults to the official Cindy character avatar."
           },
           "url": {
             "type": "string",
