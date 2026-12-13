@@ -25,12 +25,12 @@
       empty: 'Not set', saved: 'Saved', enter: 'Paste the device key', replace: 'Enter a new key to replace the saved one',
       test: 'Send test', both: 'Save & send test', save: 'Save', clear: 'Remove', confirm: 'Confirm removal',
       loading: 'Reading settings…', sending: 'Sending test…', stored: 'Device key saved.', removed: 'Device key removed.',
-      success: 'Bark accepted the test. Tap the notification to return to cindy-bark settings.',
+      success: 'Bark accepted the test. Tap the notification to return to bark-push settings.',
       fallback: 'Bark accepted the test. No iOS link is available for this settings page, so the notification opens Cindy.',
       invalid: 'Enter only the device key, without the URL or spaces.',
       saveError: 'Could not save or remove the key. Check the plugin permissions and try again.',
       readError: 'Could not read the saved status. Reopen the plugin settings.',
-      unavailable: 'Could not start cindy-bark. Make sure the plugin is enabled.',
+      unavailable: 'Could not start bark-push. Make sure the plugin is enabled.',
       unknown: 'Delivery is uncertain. Check your iPhone before sending again.'
     },
     'zh-CN': {
@@ -56,12 +56,12 @@
       empty: '未配置', saved: '已保存', enter: '粘贴设备密钥', replace: '输入新密钥可替换已保存的密钥',
       test: '发送测试通知', both: '保存并测试', save: '保存', clear: '移除', confirm: '确认移除',
       loading: '正在读取配置…', sending: '正在发送测试通知…', stored: '已保存设备密钥。', removed: '已移除设备密钥。',
-      success: 'Bark 已受理测试通知，轻点通知即可返回 cindy-bark 设置页。',
+      success: 'Bark 已受理测试通知，轻点通知即可返回 bark-push 设置页。',
       fallback: 'Bark 已受理测试通知。此设置页暂无 iOS 深链，轻点通知会打开 Cindy。',
       invalid: '请只填写设备密钥，不要包含网址或空格。',
       saveError: '无法保存或移除密钥，请检查插件权限后重试。',
       readError: '无法读取密钥保存状态，请重新打开插件设置。',
-      unavailable: '无法启动 cindy-bark，请确认插件已启用。',
+      unavailable: '无法启动 bark-push，请确认插件已启用。',
       unknown: '暂时无法确认发送结果，请先查看 iPhone，避免重复推送。'
     }
   };
@@ -80,7 +80,7 @@
   let resetTimer;
 
   function cancelReminders(kind) {
-    const channel = new BroadcastChannel('cindy-bark.settings');
+    const channel = new BroadcastChannel('bark-push.settings');
     channel.postMessage({ type: 'cancel-reminders', kind });
     channel.close();
   }
@@ -224,7 +224,7 @@
     if (!response.ok || ['off', 'fused'].includes((await response.json()).state)) {
       throw new Error();
     }
-    const channel = new BroadcastChannel('cindy-bark.settings');
+    const channel = new BroadcastChannel('bark-push.settings');
     const id = crypto.randomUUID();
     return new Promise((resolve) => {
       let sent = false;
@@ -249,7 +249,7 @@
           const settingsLinks = Array.from(
             document.head.querySelectorAll('meta[property="al:ios:url"], meta[property="al:iphone:url"]'),
             (tag) => tag.content
-          ).filter((link) => /^cindy(cn)?:\/\/plugins\/cindy-bark$/.test(link));
+          ).filter((link) => /^cindy(cn)?:\/\/plugins\/bark-push$/.test(link));
           channel.postMessage({ type: 'test', id, settingsLinks });
         } else if (data.type === 'result' && sent) {
           finish(data.ok ? null : data.message || t.unknown, data.opensSettings === true);

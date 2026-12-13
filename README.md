@@ -1,4 +1,4 @@
-# cindy-bark
+# bark-push
 
 当 Cindy 等你处理、任务出错或 AI 主动报告重要风险时，Bark 会在 iPhone 上提醒你。轻点通知即可回到对应对话。也可以在聊天里让 Cindy 发送自定义通知。
 
@@ -8,15 +8,17 @@
 
 ## 使用
 
+从 **v1.4.0** 起，插件 ID 由 `cindy-bark` 改为 `bark-push`。Cindy 会将它作为新插件安装，旧版无法原地升级。导入新包后，请先停用旧插件，再为新插件填写设备密钥、重新设置提醒偏好，避免重复推送。已有自动化中的 `$cindy-bark` 也需要改为 `$bark-push`。
+
 1. 在 iPhone 上安装 [Bark](https://bark.day.app/)，打开通知权限。在推送示例 `https://api.day.app/设备密钥/推送内容` 中复制设备密钥。
 2. 在 Cindy 桌面版（0.1.176 或更高版本）中导入下载的 `.cindy` 文件，核对权限后启用。
-3. 打开 **cindy-bark** 的插件设置，把密钥填入 **Bark Device Token**，点 **保存并测试**。这一操作会发一条真实通知。也可以只点 **保存**，之后点 **发送测试通知**。
+3. 打开 **bark-push** 的插件设置，把密钥填入 **Bark Device Token**，点 **保存并测试**。这一操作会发一条真实通知。也可以只点 **保存**，之后点 **发送测试通知**。
 
 只需配置这一个值。不要填写完整 URL 或原始 APNs Token。请勿把密钥发送到聊天、仓库或 Issue。
 
 ## 自动通知
 
-安装或升级时请核对任务状态和消息订阅权限。保持执行任务的 Cindy 桌面端运行并启用插件，保存密钥后即可使用。在设置页的 **自动通知** 中可以分别调整八类提醒和消息摘要，修改后自动保存。升级会保留已有的提醒开关和等待时间。
+安装或升级时请核对任务状态和消息订阅权限。保持执行任务的 Cindy 桌面端运行并启用插件，保存密钥后即可使用。在设置页的 **自动通知** 中可以分别调整八类提醒和消息摘要，修改后自动保存。
 
 | 提醒 | 何时发送 | 默认 |
 | --- | --- | --- |
@@ -37,7 +39,7 @@
 
 ### 通知包含消息摘要
 
-**默认开启**，已有配置升级后也适用。这个开关控制自动通知的正文，不改变哪些事件会发通知。只想收到提示时可以关闭，全部八类自动通知会改用固定文案，仍可轻点返回对话。手动推送和测试通知不受影响。
+**默认开启**。这个开关控制自动通知的正文，不改变哪些事件会发通知。只想收到提示时可以关闭，全部八类自动通知会改用固定文案，仍可轻点返回对话。手动推送和测试通知不受影响。
 
 - **任务完成** 会摘取本轮最近一条 AI 回复的开头，例如「发布已完成，24 项测试全部通过。」
 - **需要我处理** 会尝试摘取回复里的问题或请求，例如「是否要同步到其他电脑？」
@@ -48,7 +50,7 @@
 
 ## 点通知会打开哪里
 
-- **设置页测试**默认返回 **cindy-bark 的设置页**。没有对应的 iOS 深链时才打开 Cindy。当前 iOS 客户端尚无单个插件的设置页深链，所以此版本在 iPhone 上会打开 Cindy。发送后，设置页会提示本次通知的跳转目标。
+- **设置页测试**默认返回 **bark-push 的设置页**。没有对应的 iOS 深链时才打开 Cindy。当前 iOS 客户端尚无单个插件的设置页深链，所以此版本在 iPhone 上会打开 Cindy。发送后，设置页会提示本次通知的跳转目标。
 - **对话推送**默认返回发出通知的 Cindy 对话。比如在对话 A 发出通知后切到对话 B，点击通知仍会回到 A。若宿主未提供有效的任务 ID，则打开 Cindy。
 - 指定 `url` 时优先打开该链接。只传 `action` 时保留 Bark 的点击行为，`alert` 显示操作菜单，`none` 只打开 Bark。
 
@@ -56,7 +58,7 @@
 
 ## 在对话中发送
 
-> $cindy-bark 发一条提醒，告诉我备份已完成。
+> $bark-push 发一条提醒，告诉我备份已完成。
 
 > 用 Bark 给 iPhone 发条静默通知，标题为“周报”，正文为“可以查看了”，点击打开 https://example.org/report 。
 
@@ -93,11 +95,11 @@ Cindy 调用 `bark_send` 时可以只传正文。例如下面这组参数会发�
 
 ## 自动发布
 
-按 [仓库协作规则](AGENTS.md) 在独立 Git worktree 中开发，所有变更通过 PR 合并到 `main`。普通改动保持版本号不变。准备发版时，在 PR 中递增 [cindy-bark/ghost.json](cindy-bark/ghost.json) 的 `version` 字段（例如从 `1.0.0` 改为 `1.0.1`），并在同一文件的 `releaseNotes` 中填写更新说明。
+按 [仓库协作规则](AGENTS.md) 在独立 Git worktree 中开发，所有变更通过 PR 合并到 `main`。普通改动保持版本号不变。准备发版时，在 PR 中递增 [cindy-bark/ghost.json](cindy-bark/ghost.json) 的 `version` 字段（例如从 `1.3.0` 改为 `1.4.0`），并在同一文件的 `releaseNotes` 中填写更新说明。
 
 更新说明用纯文本，每行写一项，JSON 字符串中用 `\n` 分隔。相关的几句话可以放在同一行。CI 会生成 Markdown 无序列表，把安装说明和 SHA-256 单独列在「安装与校验」下。只有一段文字时按句子拆分，未填写时使用 `description`。运行 `npm run package` 后可在 `dist/notes.md` 预览已提交版本的发布说明。
 
-[GitHub Actions](https://github.com/qsoyq/cindy-bark-plugin/actions/workflows/release.yml) 会执行单元测试、离线浏览器测试和打包检查。新版本通过后，工作流在本次提交上创建 `v1.0.1` 标签和 GitHub Release，并附上 `cindy-bark-1.0.1.cindy`。版本含预发布标识时（如 `1.1.0-beta.1`），Release 会标记为预发布。
+[GitHub Actions](https://github.com/qsoyq/cindy-bark-plugin/actions/workflows/release.yml) 会执行单元测试、离线浏览器测试和打包检查。新版本通过后，工作流在本次提交上创建 `v1.4.0` 标签和 GitHub Release，并附上 `bark-push-1.4.0.cindy`。版本含预发布标识时（如 `1.1.0-beta.1`），Release 会标记为预发布。
 
 - PR 和未升版的推送只验证并保留 7 天构建产物。CI 不需要 `BARK_TOKEN`，也不会发送通知。
 - 只有 `main` 收到新提交、插件版本高于本次推送前的版本且检查通过时才会发布。工作流没有手动发版入口。
@@ -106,7 +108,7 @@ Cindy 调用 `bark_send` 时可以只传正文。例如下面这组参数会发�
 
 ## 开发与验收
 
-插件目录为 [cindy-bark/](cindy-bark/)。也可以使用 Cindy Forge 对当前目录中的插件源码校验并打包，无需编译。
+源码仍位于 [cindy-bark/](cindy-bark/)，以便 CI 跨版本读取同一路径下的清单。安装包按清单中的 ID 命名。也可以使用 Cindy Forge 对该目录校验并打包，无需编译。
 
 开发测试使用 Node.js 20 或更新版本。常规测试不访问 Bark。
 
@@ -121,9 +123,9 @@ npm run test:browser
 
 ### 测试通知的设置页链接
 
-Bark 的一次推送只带一个 `url`，插件在发送前选择目标。设备密钥无法提供接收端的路由信息，桌面端能打开的插件地址也未必适用于 iOS。插件从当前设置页读取 `al:ios:url` 或 `al:iphone:url` 元数据，后台只接受与当前地区版本匹配且精确指向 `plugins/cindy-bark` 的地址。未声明、版本不匹配或链接无效时选用 Cindy 首页。整个过程只发一次，不发送 WebView 的内部地址。
+Bark 的一次推送只带一个 `url`，插件在发送前选择目标。设备密钥无法提供接收端的路由信息，桌面端能打开的插件地址也未必适用于 iOS。插件从当前设置页读取 `al:ios:url` 或 `al:iphone:url` 元数据，后台只接受与当前地区版本匹配且精确指向 `plugins/bark-push` 的地址。未声明、版本不匹配或链接无效时选用 Cindy 首页。整个过程只发一次，不发送 WebView 的内部地址。
 
-这是插件包维护的声明。当前 [iOS 路由](https://github.com/makecindy/cindy/blob/ad94fa7c5bef0409db137056b2bf73416ab06024/apps/mobile/app/%2Bnative-intent.ts) 和 [插件页面](https://github.com/makecindy/cindy/blob/ad94fa7c5bef0409db137056b2bf73416ab06024/apps/mobile/src/plugins/PluginsScreen.tsx#L492-L508) 尚不支持按插件 ID 直达设置，随包的 `settings.html` 因此没有声明这条链接。待 iOS 支持并验证后，可在设置页的 `<head>` 中为已验证的版本声明对应地址，例如 `<meta property="al:ios:url" content="cindy://plugins/cindy-bark">`。浏览器测试用模拟声明覆盖直达路径，也使用原始页面验证回退。
+这是插件包维护的声明。当前 [iOS 路由](https://github.com/makecindy/cindy/blob/ad94fa7c5bef0409db137056b2bf73416ab06024/apps/mobile/app/%2Bnative-intent.ts) 和 [插件页面](https://github.com/makecindy/cindy/blob/ad94fa7c5bef0409db137056b2bf73416ab06024/apps/mobile/src/plugins/PluginsScreen.tsx#L492-L508) 尚不支持按插件 ID 直达设置，随包的 `settings.html` 因此没有声明这条链接。待 iOS 支持并验证后，可在设置页的 `<head>` 中为已验证的版本声明对应地址，例如 `<meta property="al:ios:url" content="cindy://plugins/bark-push">`。浏览器测试用模拟声明覆盖直达路径，也使用原始页面验证回退。
 
 ### 真实推送验收
 
@@ -137,4 +139,4 @@ BARK_TOKEN="$BARK_TOKEN" npm run test:live
 
 感谢 [Finb](https://github.com/Finb) 开发并开源 [Bark](https://github.com/Finb/Bark)，也感谢所有参与维护 Bark 的贡献者。
 
-cindy-bark 是 qsoyq 独立开发的第三方插件，与 Bark 官方无隶属或合作关系。
+bark-push 是 qsoyq 独立开发的第三方插件，与 Bark 官方无隶属或合作关系。
