@@ -60,14 +60,15 @@ Cindy 调用 `bark_send` 时可以只传正文。例如下面这组参数会发�
 
 ## 自动发布
 
-版本号只维护在 [cindy-bark/ghost.json](cindy-bark/ghost.json) 的 `version` 字段。准备发版时，递增这个字段（例如从 `1.0.0` 改为 `1.0.1`），可在同一文件的 `releaseNotes` 中填写更新说明，然后推送或合并到 `main`。
+按 [仓库协作规则](AGENTS.md) 在独立 Git worktree 中开发，所有变更通过 PR 合并到 `main`。普通改动保持版本号不变。准备发版时，在 PR 中递增 [cindy-bark/ghost.json](cindy-bark/ghost.json) 的 `version` 字段（例如从 `1.0.0` 改为 `1.0.1`），并在同一文件的 `releaseNotes` 中填写更新说明。
 
 更新说明用纯文本，每行写一项，JSON 字符串中用 `\n` 分隔。相关的几句话可以放在同一行。CI 会生成 Markdown 无序列表，把安装说明和 SHA-256 单独列在「安装与校验」下。只有一段文字时按句子拆分，未填写时使用 `description`。运行 `npm run package` 后可在 `dist/notes.md` 预览已提交版本的发布说明。
 
 [GitHub Actions](https://github.com/qsoyq/cindy-bark-plugin/actions/workflows/release.yml) 会执行单元测试、离线浏览器测试和打包检查。新版本通过后，工作流在本次提交上创建 `v1.0.1` 标签和 GitHub Release，并附上 `cindy-bark-1.0.1.cindy`。版本含预发布标识时（如 `1.1.0-beta.1`），Release 会标记为预发布。
 
 - PR 和未升版的推送只验证并保留 7 天构建产物。CI 不需要 `BARK_TOKEN`，也不会发送通知。
-- 发版失败可重跑原工作流，或在 Actions 中选择 **Run workflow** 和 `main` 补发当前版本。已发布的同名附件会保留。如果遇到草稿、缺少附件或标签已指向其他提交，工作流会停止并提示检查。
+- 只有 `main` 收到新提交、插件版本高于本次推送前的版本且检查通过时才会发布。工作流没有手动发版入口。
+- 发版失败时，在 Actions 中重跑原来的 `main` 推送工作流。已发布的同名附件会保留。如果遇到草稿、缺少附件或标签已指向其他提交，工作流会停止并提示检查。
 - 本地可在 `npm ci` 后运行 `npm run package`，需要 Git、zip 和 unzip。命令只打包 `HEAD` 中已提交的插件文件，产物位于 `dist/`。
 
 ## 开发与验收

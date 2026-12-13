@@ -86,6 +86,8 @@ test('package the committed version and compare the whole push', (t) => {
   const stable = commit();
   assert.match(build(beta), /version=1\.0\.1\nchanged=true/);
   assert.match(build(stable), /changed=false/);
+  assert.match(build(''), /changed=false/);
+  assert.match(build('0'.repeat(40)), /changed=false/);
   for (const invalid of ['1.0.0', 'v1.0.2', '1.0.2\nother=value']) {
     setVersion(invalid);
     commit();
