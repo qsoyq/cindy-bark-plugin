@@ -4,7 +4,7 @@
 
 [下载最新正式版](https://github.com/qsoyq/cindy-bark-plugin/releases/latest) · [所有版本](https://github.com/qsoyq/cindy-bark-plugin/releases) · [English guide](cindy-bark/README.md)
 
-插件列表和设置页使用 [Bark 官网图标](https://bark.day.app/_media/Icon.png)，图片随插件打包。推送通知默认使用 Cindy 虚拟形象头像。
+插件列表和设置页使用 [Bark 官网图标](https://bark.day.app/_media/Icon.png)，图片及[许可声明](cindy-bark/THIRD-PARTY-NOTICES.txt)随插件打包。推送通知默认使用 Cindy 虚拟形象头像。
 
 ## 使用
 
@@ -99,3 +99,9 @@ Bark 的一次推送只带一个 `url`，插件在发送前选择目标。设备
 ```sh
 BARK_TOKEN="$BARK_TOKEN" npm run test:live
 ```
+
+## 致谢与声明
+
+感谢 [Finb](https://github.com/Finb) 开发并开源 [Bark](https://github.com/Finb/Bark)，也感谢所有参与维护 Bark 的贡献者。
+
+cindy-bark 是 qsoyq 独立开发的第三方插件，与 Bark 官方无隶属或合作关系。

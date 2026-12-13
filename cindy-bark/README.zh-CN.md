@@ -22,3 +22,9 @@
 插件使用只读会话上下文生成对话链接。默认链接包含任务 ID，不包含工作目录、对话历史或其他上下文。Cindy 加密保存密钥。仅发送时，随包 Node 进程用它组装 JSON，由 Cindy 向 `https://api.day.app/push` 发起 POST。通知内容和链接会经过 Bark 公共服务和 Apple APNs，请勿推送敏感信息。
 
 Bark 受理后，手机仍可能受网络、通知权限或专注模式影响。结果未知时先检查手机，以免重复发送。要停止使用，请在设置中移除密钥。
+
+## 致谢与声明
+
+感谢 [Finb](https://github.com/Finb) 开发并开源 [Bark](https://github.com/Finb/Bark)，也感谢所有参与维护 Bark 的贡献者。
+
+cindy-bark 是 qsoyq 独立开发的第三方插件，与 Bark 官方无隶属或合作关系。
