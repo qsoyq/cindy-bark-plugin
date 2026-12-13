@@ -49,6 +49,7 @@ test('a test prefers the current plugin settings link for the active edition, on
     const client = plugin(region);
     await Promise.all([client.test(links), client.test(links)]);
     assert.equal(client.payloads.length, 1);
+    assert.equal(client.payloads[0].icon, 'https://cindy.cn/apple-icon.png');
     assert.equal(client.payloads[0].url, app + 'plugins/' + manifest.id);
     assert.equal(Object.hasOwn(client.payloads[0], 'settingsLinks'), false);
     await client.test([], 'another-click');
@@ -96,6 +97,7 @@ test('each chat uses its own ID, without forwarding the session snapshot', async
   for (const id of ids) {
     const item = client.payloads.find(p => p.url === 'cindy://session/' + id);
     assert.deepEqual(item, { markdown: '**Done**', url: 'cindy://session/' + id,
+      icon: 'https://cindy.cn/apple-icon.png',
       device_key: 'fake-key', title: 'Cindy', group: 'Cindy', level: 'active' });
   }
 });

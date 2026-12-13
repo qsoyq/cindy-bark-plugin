@@ -15,7 +15,7 @@
 
 点击对话通知默认回到发出通知的对话，缺少有效任务 ID 时打开 Cindy。手机需安装与电脑对应的国内版或国际版，并能访问该对话。指定 `url` 会优先打开该链接，只指定 `action` 时按 Bark 的操作处理。
 
-标题和分组默认都是 `Cindy`，提醒级别默认 `active`。未指定图标、铃声或归档方式时沿用 Bark 的行为。支持单次覆盖，详见 [Bark 参数说明](https://bark.day.app/#/params)。
+标题和分组默认都是 `Cindy`，提醒级别默认 `active`。通知默认使用 [Cindy 官方图标](https://cindy.cn/apple-icon.png)，可通过 `icon` 替换。铃声和归档方式默认沿用 Bark 的行为。支持单次覆盖，详见 [Bark 参数说明](https://bark.day.app/#/params)。
 
 ## 隐私与送达
 

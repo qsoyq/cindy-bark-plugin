@@ -42,6 +42,7 @@ Cindy 调用 `bark_send` 时可以只传正文。例如下面这组参数会发�
 ```
 
 - 标题和分组默认为 `Cindy`，提醒级别默认为 `active`。正文和 `markdown` 二选一，都省略时使用简短通知。
+- 对话推送和设置页测试通知默认使用 [Cindy 官方图标](https://cindy.cn/apple-icon.png)。在对话中指定 `icon` 可替换本次通知的图标。
 - 可选 `subtitle`、`image`、`sound`、`soundUrl`、`badge`、`volume`、`call`、`copy`、`action`、`isArchive`、`ttl`、`id`。未指定的选项沿用 Bark 或设备默认行为。图标和媒体使用 HTTP(S) 地址，点击链接也支持 App URL Scheme。
 - 支持 `active`、`passive`、`timeSensitive`、`critical`。重要警告需要在设备上授权。角标设为 0 会清除 Bark 通知，请按需使用。
 
