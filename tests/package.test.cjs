@@ -77,7 +77,10 @@ test('package the committed version and compare the whole push', (t) => {
   const archive = 'dist/cindy-bark-1.0.1-beta.1.cindy';
   const names = run('unzip', '-Z1', archive).split('\n').sort();
   assert.deepEqual(names, git('ls-tree', '-r', '--name-only', 'HEAD:cindy-bark').split('\n').sort());
-  assert.equal(JSON.parse(run('unzip', '-p', archive, 'ghost.json')).version, '1.0.1-beta.1');
+  const packaged = JSON.parse(run('unzip', '-p', archive, 'ghost.json'));
+  assert.equal(packaged.version, '1.0.1-beta.1');
+  assert.equal(packaged.icon, 'icon.png');
+  assert.ok(names.includes(packaged.icon));
 
   setVersion('1.0.1');
   const stable = commit();

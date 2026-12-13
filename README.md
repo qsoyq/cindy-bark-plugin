@@ -4,6 +4,8 @@
 
 [下载最新正式版](https://github.com/qsoyq/cindy-bark-plugin/releases/latest) · [所有版本](https://github.com/qsoyq/cindy-bark-plugin/releases) · [English guide](cindy-bark/README.md)
 
+插件列表和设置页使用 [Bark 官网图标](https://bark.day.app/_media/Icon.png)，图片随插件打包。推送通知默认使用 Cindy 虚拟形象头像。
+
 ## 使用
 
 1. 在 iPhone 上安装 [Bark](https://bark.day.app/)，打开通知权限。在推送示例 `https://api.day.app/设备密钥/推送内容` 中复制设备密钥。
