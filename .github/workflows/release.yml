@@ -47,7 +47,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cindy-bark-${{ github.run_attempt }}
-          path: dist/cindy-bark-${{ steps.package.outputs.version }}.cindy
+          path: |
+            dist/cindy-bark-${{ steps.package.outputs.version }}.cindy
+            dist/notes.md
           if-no-files-found: error
           retention-days: 7
 
@@ -103,8 +105,7 @@ jobs:
             exit 1
           fi
 
-          unzip -p "$asset" ghost.json | jq -r '.releaseNotes // .description' > notes.md
-          printf '\n[安装与使用](https://github.com/%s/blob/%s/README.md) · SHA-256 %s\n' "$GH_REPO" "$tag" "$SHA256" >> notes.md
+          test -s notes.md
           flags=(--title "cindy-bark $tag" --notes-file notes.md)
           if [[ "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "$tag" "$asset" --target "$GITHUB_SHA" "${flags[@]}"

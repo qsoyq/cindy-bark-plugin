@@ -7,6 +7,26 @@ const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const test = require('node:test');
 
+test('release notes group changes by line and keep the install link and checksum separate', async () => {
+  const { formatReleaseNotes } = await import('../scripts/release-notes.mjs');
+  const hash = 'a'.repeat(64);
+  const render = releaseNotes => formatReleaseNotes({
+    version: '1.2.0-beta.1', githubRelease: 'qsoyq/cindy-bark-plugin',
+    description: 'Send via Bark. Use version 1.2.0 or later.', releaseNotes
+  }, hash);
+  const footer = '\n\n### 安装与校验\n\n' +
+    '- [安装与使用](https://github.com/qsoyq/cindy-bark-plugin/blob/v1.2.0-beta.1/README.md)\n' +
+    '- SHA-256 `' + hash + '`\n';
+  assert.equal(render('  测试完成。查看结果。\r\n\r\n- 对话通知。\n * 更新提示。  '),
+    '### 更新内容\n\n- 测试完成。查看结果。\n- 对话通知。\n- 更新提示。' + footer);
+  assert.equal(render('支持 v1.2.0。访问 https://example.org/help。'),
+    '### 更新内容\n\n- 支持 v1.2.0。\n- 访问 https://example.org/help。' + footer);
+  for (const empty of [undefined, '  \n']) {
+    assert.equal(render(empty),
+      '### 更新内容\n\n- Send via Bark.\n- Use version 1.2.0 or later.' + footer);
+  }
+});
+
 test('package the committed version and compare the whole push', (t) => {
   const cwd = mkdtempSync(join(tmpdir(), 'cindy-bark-test-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));
@@ -48,7 +68,12 @@ test('package the committed version and compare the whole push', (t) => {
   commit();
   writeFileSync(join(cwd, 'cindy-bark/README.md'), 'Another commit in the same push');
   const beta = commit();
-  assert.match(build(start), /version=1\.0\.1-beta\.1\nchanged=true\nsha256=[0-9a-f]{64}/);
+  const output = build(start);
+  assert.match(output, /version=1\.0\.1-beta\.1\nchanged=true\nsha256=[0-9a-f]{64}/);
+  const notes = readFileSync(join(cwd, 'dist/notes.md'), 'utf8');
+  assert.match(notes, /^### 更新内容\n\n- /);
+  assert.ok(notes.includes('/blob/v1.0.1-beta.1/README.md)'));
+  assert.ok(notes.endsWith('- SHA-256 `' + output.match(/sha256=([a-f0-9]{64})/)[1] + '`\n'));
   const archive = 'dist/cindy-bark-1.0.1-beta.1.cindy';
   const names = run('unzip', '-Z1', archive).split('\n').sort();
   assert.deepEqual(names, git('ls-tree', '-r', '--name-only', 'HEAD:cindy-bark').split('\n').sort());

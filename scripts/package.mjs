@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import semver from 'semver';
+import { formatReleaseNotes } from './release-notes.mjs';
 
 const run = (command, ...args) => execFileSync(command, args, { encoding: 'utf8' });
 const git = (...args) => run('git', '-c', 'core.autocrlf=false', ...args);
@@ -52,6 +53,7 @@ assert.deepEqual(run('unzip', '-Z1', file).trimEnd().split('\n').sort(), names.s
 assert.deepEqual(JSON.parse(run('unzip', '-p', file, 'ghost.json')), manifest);
 
 const sha256 = createHash('sha256').update(readFileSync(file)).digest('hex');
+writeFileSync('dist/notes.md', formatReleaseNotes(manifest, sha256));
 console.log(file, sha256);
 if (process.env.GITHUB_OUTPUT) {
   appendFileSync(process.env.GITHUB_OUTPUT,
