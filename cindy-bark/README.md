@@ -15,7 +15,7 @@ Test notifications prefer the iOS link back to **cindy-bark settings**. When tha
 
 Chat notifications open the originating conversation by default, falling back to Cindy when the task ID is unavailable. Use the same regional edition on your phone and computer, with access to the conversation. An explicit `url` takes priority. Setting only `action` keeps Bark’s tap behavior.
 
-Title and group default to `Cindy`, with `active` alerts. Notifications use the [official Cindy icon](https://cindy.cn/apple-icon.png) unless you specify `icon`. Sound and history follow Bark defaults. See the [Bark parameters](https://bark.day.app/#/en-us/params).
+Title and group default to `Cindy`, with `active` alerts. Notifications use the [official Cindy character avatar](https://raw.githubusercontent.com/makecindy/cindy/main/apps/desktop/resources/companion-preset-avatars/cindy.png) unless you specify `icon`. Sound and history follow Bark defaults. See the [Bark parameters](https://bark.day.app/#/en-us/params).
 
 ## Privacy and delivery
 

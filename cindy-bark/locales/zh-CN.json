@@ -30,7 +30,7 @@
           "description": "默认 active。静默用 passive，时效性提醒用 timeSensitive。仅在明确要求重要警告时用 critical。"
         },
         "/properties/icon": {
-          "description": "通知图标的 HTTP(S) 地址，默认使用 Cindy 官方图标。"
+          "description": "通知图标的 HTTP(S) 地址，默认使用 Cindy 官方虚拟形象头像。"
         },
         "/properties/url": {
           "description": "点击后打开的链接，支持 App URL Scheme。未指定链接或 action 时默认返回当前 Cindy 对话。"
