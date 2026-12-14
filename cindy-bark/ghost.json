@@ -5,7 +5,7 @@
   "icon": "icon.png",
   "version": "1.4.0",
   "releaseNotes": "插件 ID 从 cindy-bark 改为 bark-push，聊天命令改为 $bark-push。\n旧版无法原地升级。请下载并导入 bark-push-1.4.0.cindy。为避免重复推送，请先停用旧插件，再为新插件填写 Bark 设备密钥。\n提醒偏好不会自动迁移。请重新核对提醒开关和等待时间，消息摘要默认开启。",
-  "minCindyVersion": "0.1.176",
+  "minCindyVersion": "0.1.141",
   "description": "Get Bark notifications on your iPhone when Cindy needs input or a task fails. Customize eight alert types and tap to return to the conversation. Message summaries are on by default.",
   "whenToUse": "Send a Bark notification, link, image or reminder to an iPhone. Proactively flag a verified build or deployment failure, service issue, data risk or unresolved blocker needing the user’s attention.",
   "author": "qsoyq",
