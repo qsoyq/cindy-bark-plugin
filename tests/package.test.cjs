@@ -7,6 +7,15 @@ const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const test = require('node:test');
 
+test('the first release in the root README links to the manifest version and includes a summary', () => {
+  const { version, githubRelease } = JSON.parse(readFileSync('cindy-bark/ghost.json', 'utf8'));
+  const readme = readFileSync('README.md', 'utf8');
+  const latest = readme.match(/^## 最近更新\r?\n\s*(.*)$/m)?.[1];
+  const entry = `- [v${version}](https://github.com/${githubRelease}/releases/tag/v${version}) `;
+  assert.ok(latest?.startsWith(entry) && latest.slice(entry.length).trim(),
+    `请在根目录 README.md 的「最近更新」顶部按此格式添加一行\n${entry}本版更新摘要`);
+});
+
 test('release notes group changes by line and keep the install link and checksum separate', async () => {
   const { formatReleaseNotes } = await import('../scripts/release-notes.mjs');
   const hash = 'a'.repeat(64);
