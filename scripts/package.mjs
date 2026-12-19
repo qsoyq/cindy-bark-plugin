@@ -41,7 +41,7 @@ const names = entries.map((record) => {
   return name;
 });
 for (const name of ['ghost.json', manifest.entry, manifest.settingsHtml, manifest.node.entry,
-  'node/push.cjs', 'settings.js', 'settings.css', ...Object.values(manifest.readme),
+  'node/push.cjs', 'history.js', 'settings.js', 'settings.css', ...Object.values(manifest.readme),
   ...Object.values(manifest.locales), ...(manifest.icon ? [manifest.icon] : [])]) {
   assert.ok(names.includes(name), 'Missing plugin file: ' + name);
 }

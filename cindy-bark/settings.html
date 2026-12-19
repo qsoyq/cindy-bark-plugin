@@ -5,32 +5,170 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>bark-push</title>
   <link rel="stylesheet" href="settings.css">
+  <script defer src="history.js"></script>
   <script defer src="settings.js"></script>
 </head>
 <body>
-  <form id="settings" autocomplete="off">
-    <div class="heading">
-      <label for="token">Bark Device Token</label>
-      <span id="state"></span>
+  <nav class="top-bar" aria-label="bark-push sections">
+    <div class="tabs" role="tablist">
+      <button type="button" class="tab-btn" role="tab" id="tab-config" aria-selected="true" aria-controls="panel-config"></button>
+      <button type="button" class="tab-btn" role="tab" id="tab-history" aria-selected="false" aria-controls="panel-history">
+        <span id="tab-history-label"></span>
+        <span class="tab-count" id="tab-count">0</span>
+        <span class="tab-alert-dot" id="tab-alert-dot" hidden></span>
+      </button>
     </div>
-    <input type="password" id="token" autocomplete="new-password" autocapitalize="off"
-           spellcheck="false" aria-describedby="hint" disabled>
-    <p id="hint"></p>
-    <div class="actions">
-      <button type="button" id="test" class="primary" disabled></button>
-      <button type="submit" id="save" disabled></button>
-      <button type="button" id="clear" hidden></button>
+    <button type="button" class="conn-pill" id="conn-pill">
+      <span class="conn-dot"></span>
+      <span id="conn-label"></span>
+    </button>
+  </nav>
+
+  <div class="tab-panel" id="panel-config" role="tabpanel" aria-labelledby="tab-config">
+    <form id="settings" autocomplete="off">
+      <div class="heading">
+        <label for="token">Bark Device Token</label>
+        <span id="state"></span>
+      </div>
+      <input type="password" id="token" autocomplete="new-password" autocapitalize="off"
+             spellcheck="false" aria-describedby="hint" disabled>
+      <p id="hint"></p>
+      <div class="actions">
+        <button type="button" id="test" class="primary" disabled></button>
+        <button type="submit" id="save" disabled></button>
+        <button type="button" id="clear" hidden></button>
+      </div>
+      <div class="result-row" id="result-wrap" hidden>
+        <p role="status" aria-live="polite" id="result"></p>
+        <button type="button" class="link-btn" id="jump-history" hidden></button>
+      </div>
+      <p class="note" id="note"></p>
+    </form>
+    <section aria-labelledby="alerts-title">
+      <div class="heading">
+        <h2 id="alerts-title"></h2>
+        <span id="alerts-status" role="status" aria-live="polite"></span>
+      </div>
+      <p id="alerts-hint"></p>
+      <fieldset id="alerts" aria-labelledby="alerts-title" disabled></fieldset>
+    </section>
+  </div>
+
+  <div class="tab-panel history-panel" id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden>
+    <div class="sub-header">
+      <div class="cap-meta">
+        <span id="cap-text"></span>
+        <span class="cap-bar" aria-hidden="true"><span class="cap-fill" id="cap-fill"></span></span>
+      </div>
+      <label class="debug-toggle" id="debug-skip-label">
+        <span id="debug-skip-text"></span>
+        <input type="checkbox" class="mini-switch" id="toggle-record-skipped">
+      </label>
     </div>
-    <p role="status" aria-live="polite" id="result"></p>
-    <p class="note" id="note"></p>
-  </form>
-  <section aria-labelledby="alerts-title">
-    <div class="heading">
-      <h2 id="alerts-title"></h2>
-      <span id="alerts-status" role="status" aria-live="polite"></span>
+
+    <div class="metrics-strip" id="metrics-strip" role="group">
+      <button type="button" class="metric-cell" data-status="all" aria-pressed="true">
+        <span class="metric-label"><span class="dot neutral"></span><span id="m-all-lbl"></span></span>
+        <span class="metric-val-row"><span class="metric-num" id="m-all">0</span></span>
+      </button>
+      <button type="button" class="metric-cell" data-status="delivered" aria-pressed="false">
+        <span class="metric-label"><span class="dot ok"></span><span id="m-del-lbl"></span></span>
+        <span class="metric-val-row">
+          <span class="metric-num" id="m-delivered">0</span>
+          <span class="metric-sub" id="m-rate"></span>
+        </span>
+      </button>
+      <button type="button" class="metric-cell" data-status="failed" aria-pressed="false">
+        <span class="metric-label"><span class="dot err"></span><span id="m-fail-lbl"></span></span>
+        <span class="metric-val-row"><span class="metric-num" id="m-failed">0</span></span>
+      </button>
+      <button type="button" class="metric-cell" data-status="unknown" aria-pressed="false">
+        <span class="metric-label"><span class="dot warn"></span><span id="m-unk-lbl"></span></span>
+        <span class="metric-val-row"><span class="metric-num" id="m-unknown">0</span></span>
+      </button>
+      <button type="button" class="metric-cell" data-status="skipped" aria-pressed="false" id="metric-skip-cell" hidden>
+        <span class="metric-label"><span class="dot skip"></span><span id="m-skip-lbl"></span></span>
+        <span class="metric-val-row">
+          <span class="metric-num" id="m-skipped">0</span>
+          <span class="metric-sub" id="m-skip-sub"></span>
+        </span>
+      </button>
     </div>
-    <p id="alerts-hint"></p>
-    <fieldset id="alerts" aria-labelledby="alerts-title" disabled></fieldset>
-  </section>
+
+    <div class="toolbar-primary">
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+          <circle cx="7.2" cy="7.2" r="4.8"></circle>
+          <path d="M11 11l3 3"></path>
+        </svg>
+        <input type="search" class="search-input" id="search-input" autocomplete="off" spellcheck="false">
+        <button type="button" class="search-clear" id="search-clear" hidden>×</button>
+      </div>
+      <div class="cleanup-wrap">
+        <button type="button" class="cleanup-btn" id="cleanup-trigger" aria-haspopup="true" aria-expanded="false" disabled>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 4.2h11"></path>
+            <path d="M5.8 4.2V2.8c0-.4.3-.8.8-.8h2.8c.4 0 .8.3.8.8v1.4"></path>
+            <path d="M4.2 4.2l.7 9c0 .5.4.8.9.8h4.4c.5 0 .9-.3.9-.8l.7-9"></path>
+          </svg>
+          <span id="cleanup-label"></span>
+        </button>
+        <div class="cleanup-popover" id="cleanup-popover" role="menu" hidden>
+          <div class="cleanup-note" id="cleanup-note"></div>
+          <div id="cleanup-menu-items"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="facet-row">
+      <select class="facet-select" id="source-filter"></select>
+      <select class="facet-select" id="group-filter"></select>
+      <select class="facet-select" id="project-filter"></select>
+      <select class="facet-select" id="session-filter"></select>
+      <select class="facet-select" id="time-filter"></select>
+    </div>
+
+    <div class="custom-time-bar" id="custom-time-bar" hidden>
+      <div class="custom-time-inputs">
+        <label class="dt-field">
+          <span class="dt-label" id="dt-from-lbl"></span>
+          <input type="datetime-local" class="dt-input" id="custom-from">
+        </label>
+        <span class="dt-sep" aria-hidden="true">→</span>
+        <label class="dt-field">
+          <span class="dt-label" id="dt-to-lbl"></span>
+          <input type="datetime-local" class="dt-input" id="custom-to">
+        </label>
+      </div>
+      <div class="dt-presets">
+        <button type="button" class="dt-preset-btn" data-dt-preset="1h" id="dt-preset-1h"></button>
+        <button type="button" class="dt-preset-btn" data-dt-preset="6h" id="dt-preset-6h"></button>
+        <button type="button" class="dt-preset-btn" data-dt-preset="24h" id="dt-preset-24h"></button>
+      </div>
+      <div class="dt-err" id="custom-time-err" hidden></div>
+    </div>
+
+    <div class="filter-meta" id="filter-meta" hidden>
+      <div class="active-chips" id="active-chips"></div>
+      <div class="filter-meta-right">
+        <span id="filter-meta-count"></span>
+        <span class="perf-badge" id="filter-meta-perf"></span>
+        <button type="button" class="link-btn" id="reset-filters-btn"></button>
+      </div>
+    </div>
+
+    <div class="history-error" id="history-error" role="status" aria-live="polite" hidden></div>
+    <div class="feed-scroll" id="feed-container"></div>
+
+    <footer class="history-footer">
+      <span id="footer-privacy"></span>
+      <span id="footer-showing"></span>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">
+    <span id="toast-msg"></span>
+    <button type="button" class="toast-undo" id="toast-undo" hidden></button>
+  </div>
 </body>
 </html>

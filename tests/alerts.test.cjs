@@ -10,24 +10,153 @@ const script = readFileSync(require.resolve('../cindy-bark/main.js'), 'utf8');
 const start = 1800000000000;
 const kinds = ['permission', 'plan_review', 'ask_user_question', 'plugin_setup', 'input_handoff'];
 
+function createFakeIndexedDB(host) {
+  const store = new Map();
+  const meta = new Map([['seq', { key: 'seq', value: 0 }]]);
+  function fire(req, result) {
+    queueMicrotask(() => {
+      req.result = result;
+      if (typeof req.onsuccess === 'function') req.onsuccess();
+    });
+  }
+  const db = {
+    objectStoreNames: { contains: (name) => name === 'records' || name === 'meta' },
+    createObjectStore: () => ({ indexNames: { contains: () => true }, createIndex() {} }),
+    transaction() {
+      const tx = { oncomplete: null, onerror: null, onabort: null };
+      let pending = 0;
+      let completeScheduled = false;
+      function checkComplete() {
+        if (pending > 0 || completeScheduled) return;
+        completeScheduled = true;
+        queueMicrotask(() => queueMicrotask(async () => {
+          if (pending > 0) { completeScheduled = false; return; }
+          if (typeof host?.delayDbCommit === 'function') await host.delayDbCommit();
+          if (typeof tx.oncomplete === 'function') tx.oncomplete();
+        }));
+      }
+      function fireTracked(req, result) {
+        pending++;
+        queueMicrotask(() => {
+          req.result = result;
+          if (typeof req.onsuccess === 'function') req.onsuccess();
+          pending--;
+          checkComplete();
+        });
+      }
+      const metaStore = {
+        get(key) {
+          const req = {};
+          fireTracked(req, meta.has(key) ? JSON.parse(JSON.stringify(meta.get(key))) : undefined);
+          return req;
+        },
+        put(entry) {
+          meta.set(entry.key, JSON.parse(JSON.stringify(entry)));
+          checkComplete();
+        }
+      };
+      const objectStore = {
+        indexNames: { contains: (name) => name === 'by_createdAt' || name === 'by_order' },
+        put(rec) {
+          store.set(rec.id, JSON.parse(JSON.stringify(rec)));
+          checkComplete();
+        },
+        get(id) {
+          const req = {};
+          fireTracked(req, store.has(id) ? JSON.parse(JSON.stringify(store.get(id))) : undefined);
+          return req;
+        },
+        getAll() {
+          const req = {};
+          fireTracked(req, [...store.values()].map(v => JSON.parse(JSON.stringify(v))));
+          return req;
+        },
+        count() {
+          const req = {};
+          fireTracked(req, store.size);
+          return req;
+        },
+        index(name) {
+          return {
+            openCursor() {
+              const req = {};
+              const sorted = [...store.values()].sort((a, b) => {
+                const dt = (a.createdAt || 0) - (b.createdAt || 0);
+                if (dt !== 0) return dt;
+                if (name === 'by_order') return (a.seq || 0) - (b.seq || 0);
+                return String(a.id).localeCompare(String(b.id));
+              });
+              let idx = 0;
+              function next() {
+                if (idx >= sorted.length) return fireTracked(req, null);
+                const item = sorted[idx++];
+                fireTracked(req, {
+                  value: item,
+                  delete() { store.delete(item.id); },
+                  continue() { next(); }
+                });
+              }
+              next();
+              return req;
+            }
+          };
+        }
+      };
+      tx.objectStore = (name) => (name === 'meta' ? metaStore : objectStore);
+      return tx;
+    }
+  };
+  return {
+    records: () => [...store.values()].sort((a, b) => ((b.createdAt || 0) - (a.createdAt || 0)) || ((b.seq || 0) - (a.seq || 0))),
+    indexedDB: {
+      open() {
+        const req = {};
+        fire(req, db);
+        return req;
+      }
+    }
+  };
+}
+
 // Feed the real logic page a host clock, preferences and credential status. Only
 // the transport is stubbed after the worker builds the actual Bark POST body.
-function plugin(alerts) {
+function plugin(alerts, extraConfig = {}, sharedDb = null) {
   let dispatch, channel, now = start, nextId = 0;
-  const calls = [], posts = [], receipts = new Map(), timers = new Map();
-  const host = { config: alerts ? { alerts } : {}, saved: true, region: 'cn', locale: 'zh-CN' };
+  const calls = [], posts = [], receipts = new Map(), timers = new Map(), broadcasts = [];
+  const host = {
+    config: alerts || Object.keys(extraConfig).length ? { ...(alerts ? { alerts } : {}), ...extraConfig } : {},
+    saved: true, region: 'cn', locale: 'zh-CN', sessions: null,
+    hostCallError: false, hostCallResponse: null, hostCallThrow: null, hostCalls: 0,
+    barkResponse: null, delayDbCommit: null
+  };
+  const fakeDb = sharedDb || createFakeIndexedDB(host);
   class BroadcastChannel {
     constructor() { channel = this; }
+    postMessage(msg) { broadcasts.push(msg); }
   }
   const cindy = {
     onHostMessage(handler) { dispatch = handler; },
     request: () => ({ ok: true, context: { region: host.region, uiLocale: host.locale } }),
+    host: {
+      async call(server, tool) {
+        host.hostCalls++;
+        if (host.hostCallThrow) throw host.hostCallThrow;
+        if (host.hostCallResponse) return host.hostCallResponse;
+        if (host.hostCallError) return { isError: true, content: [{ type: 'text', text: 'UNSUPPORTED_CAPABILITY' }] };
+        if (server === 'cindy_helper' && tool === 'list_sessions' && host.sessions) {
+          return { isError: false, content: [{ type: 'text', text: JSON.stringify({ sessions: host.sessions }) }] };
+        }
+        return { isError: false, content: [{ type: 'text', text: '{"sessions":[]}' }] };
+      }
+    },
     node: {
       async request(options) {
         calls.push(options);
-        const result = await push(options.params, 'fake-device-key', async ({ body }) => {
+        const token = host.saved ? 'fake-device-key' : '';
+        const result = await push(options.params, token, async ({ body }) => {
           posts.push(JSON.parse(body));
           if (host.timeout) throw new Error('network unavailable');
+          if (host.barkResponse) return host.barkResponse;
           return { ok: true, status: 200, body: '{"code":200}' };
         });
         return { ok: true, result };
@@ -36,7 +165,12 @@ function plugin(alerts) {
     send(message) { receipts.set(message.callId, message); }
   };
   vm.runInNewContext(script, {
-    cindy, BroadcastChannel, Date: { now: () => now, parse: Date.parse },
+    cindy, BroadcastChannel, URL, indexedDB: fakeDb.indexedDB,
+    Date: class FakeDate extends Date {
+      constructor(...a) { super(...(a.length ? a : [now])); }
+      static now() { return now; }
+      static parse(s) { return Date.parse(s); }
+    },
     setTimeout(fn, ms) { timers.set(++nextId, { fn, due: now + ms }); return nextId; },
     clearTimeout(id) { timers.delete(id); },
     async fetch(path) {
@@ -56,7 +190,9 @@ function plugin(alerts) {
       recordStatus: 'active', gracefulStopState: 'none', ...changes } });
   }
   return {
-    host, calls, posts, event, activity,
+    host, calls, posts, broadcasts, history: () => fakeDb.records(),
+    flush: () => new Promise(r => setImmediate(() => setImmediate(r))),
+    event, activity,
     message: (id, content, fields = {}, extra = {}) => dispatch({
       type: 'event', topic: 'message', name: 'did-message-created', ts: now,
       data: { sessionId: id, messageId: 'message-' + ++nextId, role: 'assistant', content,
@@ -64,6 +200,10 @@ function plugin(alerts) {
     }),
     wait: (id, kind = 'permission', changes) => activity(id, 'needs-interaction', { interactionKind: kind, ...changes }),
     cancel: kind => channel.onmessage({ data: { type: 'cancel-reminders', kind } }),
+    broadcastAlerts: (alertsObj, changedKey) => channel.onmessage({
+      data: { type: 'alerts-config-changed', alerts: alertsObj, changedKey }
+    }),
+    setRecordSkipped: value => channel.onmessage({ data: { type: 'history-config-changed', recordSkipped: value } }),
     async tick(ms) {
       now += ms;
       for (const [id, timer] of timers) {
@@ -75,20 +215,23 @@ function plugin(alerts) {
     async tool(summary, id = 'task', other, tool = 'bark_alert') {
       const callId = 'call-' + ++nextId;
       const session_context = { session_id: id, workdir: '/private/workdir' };
-      const args = tool === 'bark_alert' ? { summary, session_context, ...other } : { body: summary, session_context };
+      const args = tool === 'bark_alert'
+        ? { summary, session_context, ...other }
+        : { ...(summary !== undefined ? { body: summary } : {}), session_context, ...other };
       await dispatch({ type: 'tool-call', callId, tool, args });
       return receipts.get(callId);
     }
   };
 }
 
-test('status summaries use only task state and message events, without history or tool access', () => {
+test('manifest declares history hostTool for session metadata and bark_alert category schema', () => {
   assert.equal(manifest.launch, 'resident');
   assert.deepEqual(manifest.subscribe, { topics: ['task-state', 'message'] });
-  assert.equal(manifest.hostTools, undefined);
+  assert.deepEqual(manifest.agent, { hostTools: ['history'] });
   assert.deepEqual(manifest.tools.map(t => t.name), ['bark_send', 'bark_alert']);
   const schema = manifest.tools[1].parameters;
-  assert.deepEqual(Object.keys(schema.properties), ['summary']);
+  assert.deepEqual(Object.keys(schema.properties), ['summary', 'category']);
+  assert.deepEqual(schema.properties.category.enum, ['issue', 'risk']);
   assert.deepEqual(schema.required, ['summary']);
   assert.equal(schema.properties.summary.maxLength, 120);
   assert.equal(schema.additionalProperties, false);
@@ -462,4 +605,391 @@ test('invalid or disabled AI alerts never dispatch and explicit manual requests 
   assert.equal(p.calls.length, 0);
   assert.equal((await p.tool('Requested', 'task', {}, 'bark_send')).result.accepted, true);
   assert.equal(p.posts[0].body, 'Requested');
+});
+
+test('risk category uses independent switch, timeSensitive priority and risk history source', async () => {
+  const p = plugin();
+  p.host.sessions = [{ id: 'task-r', title: 'Production release', workingDir: '/Users/dev/edge-gateway' }];
+  const sent = await p.tool('Force push detected on main branch.', 'task-r', { category: 'risk' });
+  assert.equal(sent.result.accepted, true);
+  assert.equal(p.posts[0].title, 'Cindy · 风险提示');
+  assert.equal(p.posts[0].level, 'timeSensitive');
+  assert.equal(JSON.stringify(p.posts).includes('edge-gateway'), false);
+  assert.equal(JSON.stringify(p.posts).includes('Production release'), false);
+  await p.flush();
+  const [rec] = p.history();
+  assert.equal(rec.source, 'risk');
+  assert.equal(rec.alertKind, 'risk');
+  assert.equal(rec.projectName, 'edge-gateway');
+  assert.equal(rec.sessionTitle, 'Production release');
+  assert.equal(JSON.stringify(rec).includes('fake-device-key'), false);
+
+  // Invalid category fails before worker dispatch
+  assert.equal((await p.tool('Bad category', 'task-r', { category: 'urgent' })).errorCode, 'INVALID_FIELD');
+  assert.equal(p.posts.length, 1);
+
+  // Turning off riskTimeSensitive falls back to default active level
+  p.host.config.alerts = { riskTimeSensitive: false };
+  const sentActive = await p.tool('Schema drift found.', 'task-r', { category: 'risk' });
+  assert.equal(sentActive.result.accepted, true);
+  assert.equal(p.posts[1].level, 'active');
+
+  // Disabling risk does not disable important (issue)
+  p.host.config.alerts = { risk: false, important: true };
+  assert.equal((await p.tool('Another risk', 'task-r', { category: 'risk' })).result.skipped, 'disabled');
+  assert.equal((await p.tool('General blocker', 'task-r')).result.accepted, true);
+});
+
+test('recordSkipped debug flag controls whether skipped triggers enter local history', async () => {
+  const p = plugin({ completed: false, delaySeconds: 15 }, { history: { recordSkipped: false } });
+  await p.activity('s1', 'running');
+  await p.activity('s1', 'completed');
+  await p.wait('s2', 'permission');
+  await p.tick(4000);
+  await p.activity('s2', 'running');
+  await p.flush();
+  assert.equal(p.history().length, 0);
+
+  // Enable recordSkipped via config and BroadcastChannel
+  p.host.config.history = { recordSkipped: true };
+  p.setRecordSkipped(true);
+  await p.activity('s1', 'running');
+  await p.activity('s1', 'completed');
+  await p.wait('s3', 'ask_user_question');
+  await p.tick(3500);
+  await p.activity('s3', 'running');
+  assert.equal((await p.tool('Dup risk', 's3', { category: 'risk' })).result.accepted, true);
+  assert.equal((await p.tool('Dup risk', 's3', { category: 'risk' })).result.skipped, 'duplicate');
+  await p.flush();
+
+  const records = p.history();
+  const skippedReasons = records.filter(r => r.status === 'skipped').map(r => r.skipReason).sort();
+  assert.deepEqual(skippedReasons, ['cancelled_in_delay', 'disabled', 'duplicate']);
+  assert.equal(records.some(r => r.status === 'delivered' && r.source === 'risk'), true);
+});
+
+test('host list_sessions failure degrades gracefully to session_context workdir and sessionId', async () => {
+  const p = plugin();
+  p.host.hostCallError = true;
+  assert.equal((await p.tool('Manual push', 'fallback-task', { group: 'Ops' }, 'bark_send')).result.accepted, true);
+  await p.flush();
+  const [rec] = p.history();
+  assert.equal(rec.sessionId, 'fallback-task');
+  assert.equal(rec.projectName, 'workdir');
+  assert.equal(rec.sessionTitle, null);
+  assert.equal(rec.group, 'Ops');
+});
+
+test('blocked and failed notifications sanitize or withhold rejected inputs from local history', async () => {
+  const p = plugin({ includeSummary: false, risk: false }, { history: { recordSkipped: true } });
+
+  // 1. no_session with sensitive summary must never persist raw summary
+  assert.equal((await p.tool('token: secret-nosess /private/key https://evil.example', null)).result.skipped, 'no_session');
+
+  // 2. bark_alert INVALID_FIELD must never persist rejected summary or bad category input
+  assert.equal((await p.tool('token: secret-invalid https://leak.example', 'task-sec')).errorCode, 'INVALID_FIELD');
+  assert.equal((await p.tool('Try /etc/passwd', 'task-sec')).errorCode, 'INVALID_FIELD');
+  assert.equal((await p.tool('Bad cat', 'task-sec', { category: 'secret-cat' })).errorCode, 'INVALID_FIELD');
+
+  // 3. bark_alert disabled with includeSummary=false must log fallback copy, not raw summary
+  assert.equal((await p.tool('Private outage details', 'task-sec', { category: 'risk' })).result.skipped, 'disabled');
+
+  // 4. bark_send INVALID_FIELD must drop raw body, markdown, copy and url
+  assert.equal((await p.tool('token: secret-manual', 'task-sec', {
+    level: 'loud', copy: 'password=999', url: 'https://user:pass@secret.example/x'
+  }, 'bark_send')).errorCode, 'INVALID_FIELD');
+
+  // 5. bark_send BARK_REJECTED redacts sensitive markdown/url while keeping safe troubleshooting text
+  p.host.barkResponse = { ok: true, status: 400, body: '{"code":400,"message":"bad request"}' };
+  assert.equal((await p.tool(undefined, 'task-sec', {
+    markdown: 'Bearer secret-md-token', url: 'https://secret.example/reset?k=1'
+  }, 'bark_send')).errorCode, 'BARK_REJECTED');
+  assert.equal((await p.tool('Build notification rejected', 'task-sec', {}, 'bark_send')).errorCode, 'BARK_REJECTED');
+
+  // 6. bark_send TOKEN_REQUIRED withholds unvalidated body
+  p.host.saved = false;
+  assert.equal((await p.tool('api_key=unvalidated-secret', 'task-sec', {}, 'bark_send')).errorCode, 'TOKEN_REQUIRED');
+
+  const dump = JSON.stringify(p.history());
+  for (const leak of [
+    'secret-nosess', '/private/key', 'evil.example', 'secret-invalid', 'leak.example',
+    '/etc/passwd', 'secret-cat', 'Private outage details', 'secret-manual', 'password=999',
+    'secret.example', 'secret-md-token', 'unvalidated-secret'
+  ]) {
+    assert.equal(dump.includes(leak), false, 'unexpected leak in history: ' + leak);
+  }
+  assert.equal(dump.includes('Build notification rejected'), true);
+});
+
+test('first skipped event after resident startup loads recordSkipped from /kv before logging', async () => {
+  // Fresh resident instance with recordSkipped=true in /kv; no prior alertSettings() or broadcast.
+  const p = plugin({}, { history: { recordSkipped: true } });
+  const res = await p.tool('token: must-not-leak', null);
+  assert.equal(res.result.skipped, 'no_session');
+  const records = p.history();
+  assert.equal(records.length, 1);
+  assert.equal(records[0].status, 'skipped');
+  assert.equal(records[0].skipReason, 'no_session');
+  assert.equal(records[0].body.includes('must-not-leak'), false);
+
+  // Invalid summary on fresh resident also logs sanitized failed record immediately.
+  const p2 = plugin({}, { history: { recordSkipped: true } });
+  assert.equal((await p2.tool('https://blocked.example', 'fresh-s')).errorCode, 'INVALID_FIELD');
+  assert.equal(p2.history().length, 1);
+  assert.equal(p2.history()[0].status, 'failed');
+  assert.equal(p2.history()[0].body.includes('blocked.example'), false);
+});
+
+test('deliver awaits IndexedDB commit before returning tool-result', async () => {
+  const p = plugin();
+  let releaseDb;
+  p.host.delayDbCommit = () => new Promise((resolve) => { releaseDb = resolve; });
+  let settled = false;
+  const pending = p.tool('Persist before return', 'commit-task', {}, 'bark_send').then((res) => {
+    settled = true;
+    return res;
+  });
+  await new Promise((r) => setImmediate(() => setImmediate(r)));
+  assert.equal(settled, false, 'tool-result should wait for IndexedDB commit');
+  assert.equal(typeof releaseDb, 'function');
+  releaseDb();
+  const receipt = await pending;
+  assert.equal(receipt.result.accepted, true);
+  // Immediately available without calling p.flush()
+  assert.equal(p.history().length, 1);
+  assert.equal(p.history()[0].body, 'Persist before return');
+});
+
+test('PERMISSION_DENIED from host list_sessions is cached and not retried on subsequent notifications', async () => {
+  const p = plugin();
+  p.host.hostCallResponse = { isError: true, content: [{ type: 'text', text: 'PERMISSION_DENIED: history not granted' }] };
+  for (const sid of ['perm-1', 'perm-2', 'perm-3']) {
+    assert.equal((await p.tool('Msg ' + sid, sid, {}, 'bark_send')).result.accepted, true);
+  }
+  await p.flush();
+  assert.equal(p.host.hostCalls, 1);
+  assert.equal(p.history().length, 3);
+  for (const rec of p.history()) {
+    assert.equal(rec.projectName, 'workdir');
+    assert.equal(rec.sessionTitle, null);
+  }
+
+  // Also cache thrown PERMISSION_DENIED errors
+  const p2 = plugin();
+  p2.host.hostCallThrow = Object.assign(new Error('PERMISSION_DENIED'), { code: 'PERMISSION_DENIED' });
+  assert.equal((await p2.tool('Throw 1', 't-1', {}, 'bark_send')).result.accepted, true);
+  assert.equal((await p2.tool('Throw 2', 't-2', {}, 'bark_send')).result.accepted, true);
+  await p2.flush();
+  assert.equal(p2.host.hostCalls, 1);
+});
+
+test('disabling risk or important during async alertSettings read blocks bark_alert delivery', async () => {
+  const p = plugin({ risk: true, important: true }, { history: { recordSkipped: true } });
+  let resume, reached;
+  const checking = new Promise((resolve) => { reached = resolve; });
+  p.host.block = (path) => {
+    if (path === '/secrets') {
+      reached();
+      return new Promise((resolve) => { resume = resolve; });
+    }
+  };
+  const pendingRisk = p.tool('Database migration risk', 'race-r', { category: 'risk' });
+  await checking;
+  p.host.config.alerts.risk = false;
+  await p.cancel('risk');
+  delete p.host.block;
+  resume();
+  const receipt = await pendingRisk;
+  assert.equal(receipt.result.accepted, false);
+  assert.equal(receipt.result.skipped, 'disabled');
+  assert.equal(p.calls.length, 0);
+  assert.equal(p.history().some(r => r.status === 'skipped' && r.skipReason === 'disabled' && r.source === 'risk'), true);
+
+  // Also test alerts-config-changed disabling important while /kv is blocked
+  let resumeKv, reachedKv;
+  const checkingKv = new Promise((resolve) => { reachedKv = resolve; });
+  p.host.block = (path) => {
+    if (path === '/kv') {
+      reachedKv();
+      return new Promise((resolve) => { resumeKv = resolve; });
+    }
+  };
+  const pendingImportant = p.tool('Production outage', 'race-i');
+  await checkingKv;
+  p.host.config.alerts.important = false;
+  await p.broadcastAlerts({ ...p.host.config.alerts }, 'important');
+  delete p.host.block;
+  resumeKv();
+  const receipt2 = await pendingImportant;
+  assert.equal(receipt2.result.accepted, false);
+  assert.equal(receipt2.result.skipped, 'disabled');
+  assert.equal(p.calls.length, 0);
+});
+
+test('cancelling a waiting reminder during async onTaskState or notifyTask reads still logs cancelled_in_delay', async () => {
+  const p = plugin({ delaySeconds: 15 }, { history: { recordSkipped: true } });
+
+  // Window A: cancelled while onTaskState is awaiting initial alertSettings(/kv)
+  let resumeKv, reachedKv;
+  const waitingKv = new Promise((resolve) => { reachedKv = resolve; });
+  p.host.block = (path) => {
+    if (path === '/kv') {
+      reachedKv();
+      return new Promise((resolve) => { resumeKv = resolve; });
+    }
+  };
+  const pendingWaitA = p.wait('win-a', 'permission');
+  await waitingKv;
+  await p.activity('win-a', 'running');
+  delete p.host.block;
+  resumeKv();
+  await pendingWaitA;
+  await p.flush();
+  assert.equal(p.calls.length, 0);
+  assert.equal(p.history().some(r => r.sessionId === 'win-a' && r.skipReason === 'cancelled_in_delay'), true);
+
+  // Window B: cancelled while notifyTask is awaiting /secrets after timer cleared entry.timer
+  await p.wait('win-b', 'ask_user_question');
+  let resumeSec, reachedSec;
+  const waitingSec = new Promise((resolve) => { reachedSec = resolve; });
+  p.host.block = (path) => {
+    if (path === '/secrets') {
+      reachedSec();
+      return new Promise((resolve) => { resumeSec = resolve; });
+    }
+  };
+  const pendingTick = p.tick(15000);
+  await waitingSec;
+  await p.activity('win-b', 'running');
+  delete p.host.block;
+  resumeSec();
+  await pendingTick;
+  await p.flush();
+  assert.equal(p.calls.length, 0);
+  assert.equal(p.history().some(r => r.sessionId === 'win-b' && r.skipReason === 'cancelled_in_delay'), true);
+});
+
+test('session metadata cache behaves as true LRU and transient UNAVAILABLE retries after backoff', async () => {
+  // 1. Transient UNAVAILABLE backs off, then recovers when host becomes healthy
+  const p = plugin();
+  p.host.hostCallResponse = { isError: true, content: [{ type: 'text', text: 'UNAVAILABLE: temporary restart' }] };
+  assert.equal((await p.tool('First', 'rec-1', {}, 'bark_send')).result.accepted, true);
+  assert.equal(p.host.hostCalls, 1);
+
+  await p.tick(5000); // Still inside 15s backoff window
+  assert.equal((await p.tool('Second', 'rec-2', {}, 'bark_send')).result.accepted, true);
+  assert.equal(p.host.hostCalls, 1);
+
+  await p.tick(15000); // Backoff expired, host recovered
+  p.host.hostCallResponse = null;
+  p.host.sessions = [{ id: 'rec-3', title: 'Recovered Chat', workingDir: '/repo/recovered-app' }];
+  assert.equal((await p.tool('Third', 'rec-3', {}, 'bark_send')).result.accepted, true);
+  await p.flush();
+  assert.equal(p.host.hostCalls, 2);
+  const rec3 = p.history().find(r => r.sessionId === 'rec-3');
+  assert.equal(rec3.sessionTitle, 'Recovered Chat');
+  assert.equal(rec3.projectName, 'recovered-app');
+
+  // 2. True LRU: hitting the oldest entry refreshes recency so entry #1 is evicted instead of #0
+  const lru = plugin();
+  const sessions = [];
+  for (let i = 0; i < 256; i++) {
+    sessions.push({ id: 'lru-' + i, title: 'Chat #' + i, workingDir: '/repo/proj-' + i });
+  }
+  lru.host.sessions = sessions;
+  // Populate all 256 entries via first lookup
+  assert.equal((await lru.tool('Seed', 'lru-0', {}, 'bark_send')).result.accepted, true);
+  assert.equal(lru.host.hostCalls, 1);
+  // Touch lru-0 again to confirm cache hit moves it to MRU (behind lru-1..255)
+  assert.equal((await lru.tool('Touch 0', 'lru-0', {}, 'bark_send')).result.accepted, true);
+  assert.equal(lru.host.hostCalls, 1);
+  // Insert a 257th session (lru-256) to evict true LRU (lru-1), keeping lru-0
+  lru.host.sessions = [{ id: 'lru-256', title: 'Chat #256', workingDir: '/repo/proj-256' }];
+  assert.equal((await lru.tool('Add 256', 'lru-256', {}, 'bark_send')).result.accepted, true);
+  assert.equal(lru.host.hostCalls, 2);
+  // Accessing lru-0 must still be a cache hit (no new list_sessions call!)
+  assert.equal((await lru.tool('Check 0', 'lru-0', {}, 'bark_send')).result.accepted, true);
+  assert.equal(lru.host.hostCalls, 2);
+  const check0 = lru.history()[0];
+  assert.equal(check0.sessionTitle, 'Chat #0');
+});
+
+test('history records bound long fields and maintain strict FIFO order on same-millisecond bursts', async () => {
+  const p = plugin();
+  p.host.sessions = [{
+    id: 'bound-s',
+    title: 'T'.repeat(500),
+    workingDir: '/' + 'd'.repeat(700) + '/' + 'p'.repeat(300)
+  }];
+  assert.equal((await p.tool('B'.repeat(2500), 'bound-s', {
+    title: 'H'.repeat(400),
+    subtitle: 'S'.repeat(400),
+    group: 'G'.repeat(300),
+    sound: 'M'.repeat(250),
+    copy: 'C'.repeat(900),
+    id: 'I'.repeat(250)
+  }, 'bark_send')).result.accepted, true);
+  await p.flush();
+  const [bounded] = p.history();
+  assert.ok([...bounded.title].length <= 200);
+  assert.ok([...bounded.subtitle].length <= 200);
+  assert.ok([...bounded.body].length <= 2000);
+  assert.ok([...bounded.group].length <= 128);
+  assert.ok([...bounded.sessionTitle].length <= 200);
+  assert.ok([...bounded.projectName].length <= 128);
+  assert.ok([...bounded.workdir].length <= 512);
+  assert.ok([...bounded.meta.sound].length <= 128);
+  assert.ok([...bounded.meta.copy].length <= 512);
+  assert.ok([...bounded.meta.notifyId].length <= 128);
+
+  // Strict FIFO across >1000 notifications sharing the exact same millisecond
+  const burst = plugin();
+  for (let i = 1; i <= 1005; i++) {
+    await burst.tool('Burst #' + i, 'burst-s', {}, 'bark_send');
+  }
+  const all = burst.history();
+  assert.equal(all.length, 1000);
+  assert.equal(all[0].body, 'Burst #1005');
+  assert.equal(all[all.length - 1].body, 'Burst #6');
+});
+
+test('stored URLs and meta.copy redact sensitive tokens at storage time and seq persists across restarts', async () => {
+  const sharedDb = createFakeIndexedDB();
+  const p1 = plugin(null, {}, sharedDb);
+  const res = await p1.tool('Open https://example.org/p?auth=SECRET_INLINE&ok=2 and https://example.org/#%74oken%3DENC_BODY_HASH', 's-url', {
+    url: 'https://api.day.app/push?token=SECRET_Q&ok=1#%74oken%3DENC_URL_HASH',
+    soundUrl: 'https://example.org/s.caf?device_key=SECRET_S',
+    copy: 'Bearer SECRET_COPY'
+  }, 'bark_send');
+  assert.equal(res.result.accepted, true);
+  const [stored] = p1.history();
+  const dump = JSON.stringify(stored);
+  for (const leak of ['SECRET_Q', 'SECRET_S', 'SECRET_COPY', 'SECRET_INLINE', 'ENC_BODY_HASH', 'ENC_URL_HASH']) {
+    assert.equal(dump.includes(leak), false, 'unexpected storage leak: ' + leak);
+  }
+  assert.equal(stored.url.includes('ok=1'), true);
+  assert.equal(stored.body.includes('ok=2'), true);
+  assert.equal(stored.meta.copy, '[REDACTED]');
+  assert.equal(stored.seq, 1);
+
+  // Encoded delimiters/credentials inside Cindy App URLs must never bypass storage redaction
+  await p1.tool('App link Q', 's-url', { url: 'cindy://session/foo%3Ftoken%3DSECRET_APP_MAIN' }, 'bark_send');
+  await p1.tool('App link H', 's-url', { url: 'cindy://session/foo%23access_token%3DSECRET_HASH_MAIN' }, 'bark_send');
+  const appDump = JSON.stringify(p1.history());
+  assert.equal(appDump.includes('SECRET_APP_MAIN'), false);
+  assert.equal(appDump.includes('SECRET_HASH_MAIN'), false);
+
+  // Write 2 more records on p1 at the same timestamp (seq 4..5)
+  for (let i = 4; i <= 5; i++) {
+    await p1.tool('Before restart #' + i, 's-url', {}, 'bark_send');
+  }
+  // Simulate resident restart sharing the same IndexedDB at the exact same millisecond
+  const p2 = plugin(null, {}, sharedDb);
+  await p2.tool('After restart #6', 's-url', {}, 'bark_send');
+  await p2.tool('After restart #7', 's-url', {}, 'bark_send');
+  const after = p2.history();
+  assert.equal(after[0].body, 'After restart #7');
+  assert.equal(after[0].seq, 7);
+  assert.equal(after[1].body, 'After restart #6');
+  assert.equal(after[1].seq, 6);
 });
