@@ -1,5 +1,5 @@
 {
   "name": "bark-push",
-  "description": "Get Bark notifications on your iPhone when Cindy needs input, a task fails, or AI flags risks. Customize alerts, inspect local history, and tap to return to the conversation.",
+  "description": "Get Bark alerts on your iPhone when Cindy needs input, hits an error, or flags a risk, and tap to return.",
   "whenToUse": "Send a Bark notification, link, image or reminder to an iPhone. Proactively flag a verified build or deployment failure, service issue, data risk or unresolved blocker needing the user’s attention."
 }
