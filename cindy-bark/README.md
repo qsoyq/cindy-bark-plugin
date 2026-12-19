@@ -14,7 +14,15 @@ Review the task state and message subscriptions when installing or upgrading. Ke
 
 - **Needs your input** has five separate switches for action approval, plan review, questions, plugin setup and manual takeover. All five are on by default. The delay is 15 seconds. You can also choose immediate delivery, 30 seconds, 1 minute or 3 minutes. Responding, cancelling or turning off that category during the delay clears the pending reminder. Each continuous wait triggers at most one alert.
 - **Task errors** is on by default for failed tasks that need attention. **Task completion** is off by default. Enable it to hear when the plugin sees a turn finish normally.
-- **Important AI alerts** is on by default. AI can call `bark_alert` to report a confirmed deployment failure, outage, data risk or blocker in up to 120 characters. This depends on the agent's judgment and tool use. It can miss important events. Identical summaries in the same task are suppressed for 60 seconds. Turning it off leaves manual notifications available.
+- **Important AI alerts** and **AI risk alerts** are on by default. AI can call `bark_alert` to report a confirmed build failure, outage or blocker in up to 120 characters, or set `category="risk"` for verified data, security, destructive or release risks (sent with `timeSensitive` priority when **Time-sensitive risk alerts** is enabled). Identical summaries in the same task and category are suppressed for 60 seconds. This depends on the agent's judgment and tool use. Turning either off leaves manual notifications available.
+
+## Local notification history
+
+The plugin settings page includes a **History** tab backed by local IndexedDB (up to 1,000 recent records on this computer) to help troubleshoot delivery issues:
+
+- **Fast multi-facet filtering**: filter by delivery status, trigger source (including risk alerts), Bark group, project, cascading conversation, time range (Today, Last 3 days, Last 7 days, Last 30 days, or custom date-time range), and instant keyword search.
+- **Debug skipped logging**: turn on **Debug: log skipped** to also record triggers skipped by local rules (switch off, handled within delay window, 60s duplicate, or missing key).
+- **Preview & cleanup**: expand any entry to see an iPhone lock screen preview, HTTP/Bark receipt, fallback reason, and sanitized diagnostic JSON; delete single items or clear by scope with undo. History stays local and never stores your device key.
 
 Task results and AI alerts skip the input delay. Events missed during downtime, restarts or delivery gaps might never arrive.
 
@@ -37,7 +45,7 @@ Title and group default to `Cindy`, with `active` alerts. Notifications use the 
 
 ## Privacy and delivery
 
-The plugin subscribes to task state and message events. Cindy delivers both user and assistant messages. The plugin ignores user text, attachments and thinking blocks. It extracts excerpts locally without fetching chat history or calling a model. Turning off summaries clears pending excerpts and stops extraction. Cindy still delivers the events. Conversation links include the task ID and omit the working directory.
+The plugin subscribes to task state and message events and declares the read-only `history` host tool group to resolve local conversation titles and project names for local history filtering only. It does not read chat message history, and titles or working directories are never sent to Bark. Cindy delivers both user and assistant messages; the plugin ignores user text, attachments and thinking blocks. Turning off summaries clears pending excerpts and stops extraction. Conversation links include the task ID and omit the working directory.
 
 Cindy stores the key encrypted. At send time the bundled Node worker adds it to the JSON body and Cindy posts to `https://api.day.app/push`. Notification content and links go through Bark’s public service and Apple APNs. Avoid sending sensitive information.
 

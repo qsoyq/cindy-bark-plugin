@@ -3,10 +3,10 @@
   "id": "bark-push",
   "name": "bark-push",
   "icon": "icon.png",
-  "version": "1.4.0",
-  "releaseNotes": "插件 ID 从 cindy-bark 改为 bark-push，聊天命令改为 $bark-push。\n旧版无法原地升级。请下载并导入 bark-push-1.4.0.cindy。为避免重复推送，请先停用旧插件，再为新插件填写 Bark 设备密钥。\n提醒偏好不会自动迁移。请重新核对提醒开关和等待时间，消息摘要默认开启。",
+  "version": "1.5.0",
+  "releaseNotes": "新增「发送记录」排查面板，在本机记录最近 1000 条发出、失败和拦截的 Bark 通知，支持按状态、来源、分组、项目、对话与时间范围（含三天和自定义）快速筛选，并提供锁屏预览与脱敏诊断 JSON。\n新增「记录跳过触发」调试开关（默认关闭），开启后可在发送记录中排查被规则、去重或关闭开关拦下的触发原因。\n新增独立「风险提示」提醒开关与时效通知（默认开启），AI 可通过 bark_alert 的 risk 分类单独发送数据、安全或发布风险提醒。\n支持仅在本机通过会话历史接口补全对话标题与所属项目，方便按项目和对话归类排查，相关会话信息不会发送给 Bark。升级时需允许只读会话历史权限，未授权时自动降级展示。",
   "minCindyVersion": "0.1.176",
-  "description": "Get Bark notifications on your iPhone when Cindy needs input or a task fails. Customize eight alert types and tap to return to the conversation. Message summaries are on by default.",
+  "description": "Get Bark notifications on your iPhone when Cindy needs input, a task fails, or AI flags risks. Customize alerts, inspect local history, and tap to return to the conversation.",
   "whenToUse": "Send a Bark notification, link, image or reminder to an iPhone. Proactively flag a verified build or deployment failure, service issue, data risk or unresolved blocker needing the user’s attention.",
   "author": "qsoyq",
   "command": "bark-push",
@@ -15,6 +15,11 @@
   "settingsHtml": "settings.html",
   "sessionContext": true,
   "showTaskPreferences": false,
+  "agent": {
+    "hostTools": [
+      "history"
+    ]
+  },
   "githubRelease": "qsoyq/cindy-bark-plugin",
   "locales": {
     "en": "locales/en.json",
@@ -170,7 +175,7 @@
     },
     {
       "name": "bark_alert",
-      "description": "Proactively alert the user once about a verified issue needing action, such as a failed deployment, outage, data risk or unresolved blocker. Skip routine progress, transient errors and duplicate prompts. POST to https://api.day.app/push with the saved key, task link and a summary or generic text per settings. No file writes. Respect skipped results. Never retry or fall back to bark_send.",
+      "description": "Proactively alert the user once about a verified issue or risk needing action, such as a failed deployment, outage, data/security risk or unresolved blocker. Use category=risk for data, security, destructive or release risks and category=issue (default) for general failures or blockers. Skip routine progress, transient errors and duplicate prompts. POST to https://api.day.app/push with the saved key, task link and a summary or generic text per settings. No file writes. Respect skipped results. Never retry or fall back to bark_send.",
       "parameters": {
         "type": "object",
         "additionalProperties": false,
@@ -180,6 +185,15 @@
             "minLength": 1,
             "maxLength": 120,
             "description": "One short, actionable sentence for the lock screen (max 120 characters). No secrets, raw logs, commands, paths, links or private details."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "issue",
+              "risk"
+            ],
+            "default": "issue",
+            "description": "Alert category. Use risk for verified data, security, destructive or release risks; use issue (default) for general blockers, build failures or outages."
           }
         },
         "required": [

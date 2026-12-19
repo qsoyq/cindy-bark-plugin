@@ -1,6 +1,6 @@
 {
   "name": "bark-push",
-  "description": "Cindy 等待你处理、任务出错或 AI 发现重要风险时，通过 Bark 提醒你的 iPhone。八类提醒可单独开关，默认包含消息摘要，轻点返回对话。",
+  "description": "Cindy 等待你处理、任务出错或 AI 发现重要风险时，通过 Bark 提醒你的 iPhone。支持自定义提醒与风险提示、本机通知记录排查，轻点返回对话。",
   "whenToUse": "通过 Bark 给 iPhone 推送消息、提醒、链接或图片。AI 主动报告需要用户及时关注的重要情况，例如已确认的构建或部署失败、服务异常、数据风险、无法自行解决的阻塞。",
   "node": {
     "secretBindings": {
@@ -74,10 +74,13 @@
       }
     },
     "bark_alert": {
-      "description": "发现已核实且需要用户及时处理的部署失败、服务故障、数据风险或无法自行解决的阻塞时，主动提醒一次。跳过普通进度、临时错误和已有的 Cindy 确认或任务状态提醒。通过已保存的密钥向 https://api.day.app/push 发送当前任务链接，按设置附上摘要或固定文案，不写文件。已跳过或结果未知时不要重发或改用 bark_send。",
+      "description": "发现已核实且需要用户及时处理的部署失败、服务故障、数据/安全风险或无法自行解决的阻塞时，主动提醒一次。数据、安全、破坏性操作或发布风险传 category=risk；一般阻塞或故障传 category=issue（默认）。跳过普通进度、临时错误和已有的 Cindy 确认或任务状态提醒。通过已保存的密钥向 https://api.day.app/push 发送当前任务链接，按设置附上摘要或固定文案，不写文件。已跳过或结果未知时不要重发或改用 bark_send。",
       "parameters": {
         "/properties/summary": {
           "description": "用一句话说明情况和建议操作，最多 120 字。锁屏可见，不含密钥、原始日志、命令、路径、链接或隐私信息。"
+        },
+        "/properties/category": {
+          "description": "提醒分类。数据、安全、破坏性操作或发布风险用 risk；一般阻塞、构建失败或服务故障用 issue（默认）。"
         }
       }
     }
