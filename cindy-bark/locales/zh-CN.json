@@ -1,6 +1,6 @@
 {
   "name": "bark-push",
-  "description": "Cindy 等待你处理、任务出错或 AI 发现重要风险时，通过 Bark 提醒你的 iPhone。支持自定义提醒与风险提示、本机通知记录排查，轻点返回对话。",
+  "description": "通过 Bark 在 iPhone 接收 Cindy 待处理、异常与 AI 风险提醒，轻点返回对话。",
   "whenToUse": "通过 Bark 给 iPhone 推送消息、提醒、链接或图片。AI 主动报告需要用户及时关注的重要情况，例如已确认的构建或部署失败、服务异常、数据风险、无法自行解决的阻塞。",
   "node": {
     "secretBindings": {
