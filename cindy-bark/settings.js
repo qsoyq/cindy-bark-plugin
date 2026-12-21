@@ -20,7 +20,7 @@
       schemeGlobalName: 'Global',
       schemePreviewTask: 'Task alert',
       schemePreviewTest: 'Test push',
-      schemeFootnote: 'Used for automatic alerts, AI alerts, test pushes, and manual pushes without an explicit url.',
+      schemeFootnote: 'Used for automatic alerts, AI alerts, test pushes, and manual pushes without an explicit url or action.',
       alertsTitle: 'Automatic notifications',
       alertsHint: 'Changes save automatically. Bark receives the notification and a link with the task ID.',
       includeSummary: ['Include message summaries in notifications', 'Send up to 120 characters from the current AI reply or alert to Bark. This may appear on your lock screen. Turn off for generic notifications.'],
@@ -125,7 +125,10 @@
         filtered: 'Reply matched safety filter (path, URL or possible credential). Used generic fallback copy.',
         disabled: 'Message summaries are turned off. Used generic fallback copy.',
         empty: 'No extractable assistant text available. Used generic fallback copy.'
-      }
+      },
+      targetActionOverride: (action) => `No conversation link (overridden by action=${action})`,
+      actionOverrideTitle: 'Default conversation link skipped',
+      actionOverrideDesc: (action) => `action=${action} was passed without a url, so no Cindy conversation link was attached. Omit action to return to the conversation.`
     },
     'zh-CN': {
       tabConfig: '推送配置',
@@ -140,7 +143,7 @@
       schemeGlobalName: '海外区',
       schemePreviewTask: '任务通知',
       schemePreviewTest: '测试通知',
-      schemeFootnote: '适用于自动通知、AI 主动提醒、测试通知，以及未指定 url 的手动推送。',
+      schemeFootnote: '适用于自动通知、AI 主动提醒、测试通知，以及未指定 url 和 action 的手动推送。',
       alertsTitle: '自动通知',
       alertsHint: '修改后自动保存。Bark 会收到提醒和含任务 ID 的链接。',
       includeSummary: ['通知包含消息摘要', '从本轮 AI 回复或重要提醒中提取最多 120 字，发往 Bark，可能在锁屏显示。关闭后自动通知只显示固定文案。'],
@@ -244,7 +247,10 @@
         filtered: '正文触发安全规则 (含路径、链接或疑似凭据)，已自动回退为固定文案。',
         disabled: '「通知包含消息摘要」已关闭，按偏好使用固定文案。',
         empty: '本轮暂无可摘取的文本回复，使用固定文案。'
-      }
+      },
+      targetActionOverride: (action) => `无对话链接（已由 action=${action} 覆盖）`,
+      actionOverrideTitle: '未附带默认对话链接',
+      actionOverrideDesc: (action) => `调用时传入了 action=${action} 且未指定 url，因此未注入 Cindy 对话链接。省略 action 即可默认返回对话。`
     }
   };
 
@@ -781,6 +787,15 @@
           </div>
         </div>
       `;
+    } else if (rec.status === 'delivered' && !rec.url && meta.action) {
+      calloutHtml = `
+        <div class="diag-callout info">
+          <div class="diag-callout-body">
+            <div class="diag-callout-title">${escapeHtml(t.actionOverrideTitle)}</div>
+            <div>${escapeHtml(t.actionOverrideDesc(meta.action))}</div>
+          </div>
+        </div>
+      `;
     }
 
     const receiptDetail = rec.status === 'delivered'
@@ -853,8 +868,8 @@
           </div>
           <div class="diag-kv">
             <span class="diag-k">${escapeHtml(t.diagTarget)}</span>
-            <span class="diag-v mono">
-              <span>${escapeHtml(rec.url || '-')}</span>
+            <span class="diag-v${rec.url || !meta.action ? ' mono' : ''}">
+              <span>${escapeHtml(rec.url || (meta.action ? t.targetActionOverride(meta.action) : '-'))}</span>
               ${rec.url ? `<button type="button" class="inline-copy" data-copy-target="${escapeHtml(rec.url)}">${escapeHtml(t.copy)}</button>` : ''}
             </span>
           </div>

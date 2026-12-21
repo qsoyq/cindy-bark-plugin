@@ -6,6 +6,7 @@
 
 ## 最近更新
 
+- [v1.6.1](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.6.1) 工具回执与排查 JSON 新增跳转模式 `navigation`，强化 `action` 参数说明防止误覆盖默认对话链接，并在发送记录详情页提示 `action` 覆盖原因。
 - [v1.6.0](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.6.0) 新增「通知跳转」设置，默认使用国区 `cindycn://`，可切换为海外区 `cindy://`；自动提醒、测试通知和未指定 URL 的手动推送统一使用所选协议。
 - [v1.5.1](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.5.1) 精简了中英文插件简介和详情页，方便快速找到配置步骤。推送行为和权限与 v1.5.0 相同。
 - [v1.5.0](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.5.0) 新增本机[发送记录](#发送记录)和独立的 **AI 风险提示** 开关。升级时请核对新增的[只读会话历史权限](#数据与权限)。
@@ -57,17 +58,17 @@ AI 主动调用 `bark_alert` 时，`category=issue`（默认）对应 **AI 重�
 
 ## 发送记录
 
-打开插件设置的 **发送记录**，可以查看本机最近 1,000 条记录。按状态、来源、Bark 分组、项目、对话或时间范围筛选，点开一条记录即可查看锁屏预览、请求结果和失败原因。
+打开插件设置的 **发送记录**，可以查看本机最近 1,000 条记录。按状态、来源、Bark 分组、项目、对话或时间范围筛选，点开一条记录即可查看锁屏预览、跳转目标、请求结果和失败原因；若因传入 `action` 未附带默认对话链接，详情页也会直接提示原因。
 
 - **没收到提醒**时，先看发送状态。「已送达」表示 Bark 已受理请求（HTTP 成功且返回 `code: 200`），手机是否显示仍取决于网络和 iOS 设置。结果为「未知」时，插件不会自动重发，请先查看手机。
 - **找不到记录**时，可开启 **调试：记录已跳过**（默认关闭），再复现一次。之后因开关关闭、等待期取消或 60 秒内重复而跳过的提醒也会留下记录。
-- **分享排查信息**时，可点 **复制排查 JSON** 获取脱敏信息。分享前请检查正文、任务链接和对话信息。
+- **分享排查信息**时，可点 **复制排查 JSON** 获取脱敏信息（包含 `navigation` 跳转分类）。分享前请检查正文、任务链接和对话信息。
 
 ## 点通知会打开哪里
 
 - **设置页测试**默认返回 **bark-push 的设置页**。没有对应的 iOS 深链时才打开 Cindy。当前 iOS 客户端尚无单个插件的设置页深链，所以此版本在 iPhone 上会打开 Cindy。发送后，设置页会提示本次通知的跳转目标。
 - **对话推送**默认返回发出通知的 Cindy 对话。比如在对话 A 发出通知后切到对话 B，点击通知仍会回到 A。若宿主未提供有效的任务 ID，则打开 Cindy。
-- 指定 `url` 时优先打开该链接。只传 `action` 时保留 Bark 的点击行为，`alert` 显示操作菜单，`none` 只打开 Bark。
+- 指定 `url` 时优先打开该链接。只传 `action`（包括 `action: "none"`）会跳过默认对话链接，保留 Bark 的点击行为：`alert` 显示操作菜单，`none` 只打开 Bark。
 
 默认链接协议可在插件设置的 **推送配置 → 通知跳转** 中切换，默认使用国区 `cindycn://`，也可改为海外区 `cindy://`（修改后自动保存）。手机需要安装对应地区的 Cindy 客户端、登录同一账号且能访问该任务。
 
@@ -94,8 +95,9 @@ Cindy 调用 `bark_send` 时可以只传正文。例如下面这组参数会发�
 
 - 标题和分组默认为 `Cindy`，提醒级别默认为 `active`。正文和 `markdown` 二选一，都省略时使用简短通知。
 - 对话推送和设置页测试通知默认使用 [Cindy 官方虚拟形象头像](https://raw.githubusercontent.com/makecindy/cindy/main/apps/desktop/resources/companion-preset-avatars/cindy.png)。在对话中指定 `icon` 可替换本次通知的图标。
-- 可选 `subtitle`、`image`、`sound`、`soundUrl`、`badge`、`volume`、`call`、`copy`、`action`、`isArchive`、`ttl`、`id`。未指定的选项沿用 Bark 或设备默认行为。图标和媒体使用 HTTP(S) 地址，点击链接也支持 App URL Scheme。
+- 可选 `subtitle`、`image`、`sound`、`soundUrl`、`badge`、`volume`、`call`、`copy`、`action`、`isArchive`、`ttl`、`id`。未指定的选项沿用 Bark 或设备默认行为。图标和媒体使用 HTTP(S) 地址，点击链接也支持 App URL Scheme。`action` 默认应省略以保留对话跳转，仅在明确需要点击只打开 Bark 时使用。
 - 支持 `active`、`passive`、`timeSensitive`、`critical`。重要警告需要在设备上授权。角标设为 0 会清除 Bark 通知，请按需使用。
+- 调用成功后，工具回执会包含跳转模式 `navigation`（`session`、`app`、`custom` 或 `bark_action`），便于从对话记录核对是否附带了当前对话深链。
 
 完整约束见 [工具定义](cindy-bark/ghost.json)、[Bark 请求参数](https://bark.day.app/#/params) 和 [官方 POST 示例](https://bark.day.app/#/tutorial)。
 

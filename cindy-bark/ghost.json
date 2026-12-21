@@ -3,8 +3,8 @@
   "id": "bark-push",
   "name": "bark-push",
   "icon": "icon.png",
-  "version": "1.6.0",
-  "releaseNotes": "新增「通知跳转」设置，默认使用 cindycn://，可切换为 cindy://，修改后自动保存并同步到后台。\n自动提醒、AI 提醒、测试通知和未指定 url 的手动推送统一使用所选协议，显式 url 或 action 仍优先。\n升级后未设置协议的已有配置回落到 cindycn://。",
+  "version": "1.6.1",
+  "releaseNotes": "手动推送与 AI 提醒的成功回执新增 navigation 字段，可直接区分对话深链、首页回退、自定义链接或 Bark action。\n强化 bark_send 的 url 与 action 参数说明及设置页脚注，明确同时省略两者才保留默认对话跳转，避免误将 action: \"none\" 当作默认值。\n本机发送记录详情页与排查 JSON 补齐跳转分类及 action 覆盖原因提示，权限与默认配置与 1.6.0 相同。",
   "minCindyVersion": "0.1.176",
   "description": "Get Bark alerts on your iPhone when Cindy needs input, hits an error, or flags a risk, and tap to return.",
   "whenToUse": "Send a Bark notification, link, image or reminder to an iPhone. Proactively flag a verified build or deployment failure, service issue, data risk or unresolved blocker needing the user’s attention.",
@@ -104,7 +104,7 @@
           },
           "url": {
             "type": "string",
-            "description": "Optional link to open on tap, including app URL schemes. Omit to return to the current Cindy conversation unless action is set."
+            "description": "Optional link to open on tap, including app URL schemes. Omit both url and action to return to the current Cindy conversation."
           },
           "image": {
             "type": "string",
@@ -147,7 +147,7 @@
               "alert",
               "none"
             ],
-            "description": "Overrides the default conversation link. alert shows Bark actions and none opens Bark. An explicit url takes precedence."
+            "description": "Omit by default to keep the Cindy conversation link. Overrides that link when no url is set: alert shows Bark actions and none only opens Bark. Use only on explicit request; never pass none as a default."
           },
           "isArchive": {
             "type": "integer",

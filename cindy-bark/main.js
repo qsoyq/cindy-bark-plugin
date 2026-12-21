@@ -811,6 +811,13 @@
     return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id);
   }
 
+  function chatNavigation(args) {
+    if (typeof args !== 'object' || !args || Array.isArray(args)) return null;
+    if (Object.hasOwn(args, 'url')) return 'custom';
+    if (Object.hasOwn(args, 'action')) return 'bark_action';
+    return validSession(args.session_context?.session_id) ? 'session' : 'app';
+  }
+
   function chatParams(args, { zh, appUrl }) {
     if (typeof args !== 'object' || !args || Array.isArray(args)) return args;
     // Session context is supplied by Cindy. Never forward the snapshot or
@@ -889,7 +896,15 @@
         delayMs: meta.delayMs ?? null,
         extraMeta: meta.extraMeta
       }, metaPromise);
-      return { ok: true, result: { accepted: true, status: result.status, code: result.code } };
+      return {
+        ok: true,
+        result: {
+          accepted: true,
+          status: result.status,
+          code: result.code,
+          ...(meta.navigation ? { navigation: meta.navigation } : {})
+        }
+      };
     }
     const errorCode = Object.hasOwn(messages, result?.errorCode) ? result.errorCode : 'OUTCOME_UNKNOWN';
     let message = messages[errorCode][zh ? 1 : 0];
@@ -1471,7 +1486,8 @@
       alertKind,
       sessionId: validId,
       summaryMode: options.includeSummary ? 'summary' : 'fallback',
-      summaryFallbackReason: options.includeSummary ? null : 'disabled'
+      summaryFallbackReason: options.includeSummary ? null : 'disabled',
+      navigation: 'session'
     });
   }
 
@@ -1494,7 +1510,8 @@
         source: 'manual',
         alertKind: null,
         sessionId: sid,
-        summaryMode: 'explicit'
+        summaryMode: 'explicit',
+        navigation: chatNavigation(raw)
       });
     }
     await cindy.send({ type: 'tool-result', callId: msg.callId, ...outcome });
