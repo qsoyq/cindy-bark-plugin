@@ -14,5 +14,5 @@
 ## 隐私与说明
 
 - 通知内容与任务链接经由 `api.day.app` 和 Apple APNs 送达，请勿推送敏感信息；对话标题与项目名仅用于本机筛选，不发往 Bark。
-- 轻点通知返回对话需手机与电脑使用同一地区版本的 Cindy。
+- 轻点通知默认通过国区 `cindycn://` 打开 Cindy，可在设置页「通知跳转」中切换为海外区 `cindy://`。
 - 独立第三方插件，与 Bark 官方无隶属关系；感谢 [Finb/Bark](https://github.com/Finb/Bark)。

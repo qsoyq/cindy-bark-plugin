@@ -9,9 +9,10 @@ const manifest = require('../cindy-bark/ghost.json');
 const script = readFileSync(require.resolve('../cindy-bark/main.js'), 'utf8');
 
 // Load the real entry point and inspect the outgoing JSON at the network boundary.
-function plugin(region) {
+function plugin(region, { kv = {}, kvError = false } = {}) {
   let dispatch, settings;
   const payloads = [];
+  const state = { kv: { ...kv }, kvError };
   const cindy = {
     onHostMessage(handler) { dispatch = handler; },
     async request() {
@@ -30,31 +31,49 @@ function plugin(region) {
     },
     send() {}
   };
+  const broadcasts = [];
   class BroadcastChannel {
     constructor(name) {
       assert.equal(name, manifest.id + '.settings');
       settings = this;
     }
-    postMessage() {}
+    postMessage(msg) { broadcasts.push(msg); }
   }
-  vm.runInNewContext(script, { cindy, BroadcastChannel, setTimeout() {} });
+  const fetch = async (url) => {
+    if (url === '/kv') {
+      if (state.kvError) return { ok: false, status: 500 };
+      return { ok: true, json: async () => ({ ...state.kv }) };
+    }
+    throw new Error('Unexpected fetch: ' + url);
+  };
+  vm.runInNewContext(script, { cindy, BroadcastChannel, fetch, setTimeout() {} });
   return {
     payloads,
+    broadcasts,
+    state,
     send: (args) => dispatch({ type: 'tool-call', tool: 'bark_send', callId: 'chat', args }),
+    broadcast: (data) => settings.onmessage({ data }),
     test: (settingsLinks, id = 'settings-test') =>
       settings.onmessage({ data: { type: 'test', id, settingsLinks } })
   };
 }
 
-test('a test prefers the current plugin settings link for the active edition, once per click', async () => {
+test('a test prefers the current plugin settings link for the configured scheme, once per click', async () => {
   const links = ['cindy://plugins/bark-push', 'cindycn://plugins/bark-push'];
-  for (const [region, app] of [['global', 'cindy://'], ['cn', 'cindycn://']]) {
-    const client = plugin(region);
+  const cases = [
+    ['global', {}, 'cindycn://'],
+    ['cn', { appScheme: 'cindycn' }, 'cindycn://'],
+    ['cn', { appScheme: 'cindy' }, 'cindy://'],
+    [null, { appScheme: 'cindy' }, 'cindy://']
+  ];
+  for (const [region, kv, app] of cases) {
+    const client = plugin(region, { kv });
     await Promise.all([client.test(links), client.test(links)]);
     assert.equal(client.payloads.length, 1);
     assert.equal(client.payloads[0].icon, 'https://raw.githubusercontent.com/makecindy/cindy/main/apps/desktop/resources/companion-preset-avatars/cindy.png');
     assert.equal(client.payloads[0].url, app + 'plugins/' + manifest.id);
     assert.equal(Object.hasOwn(client.payloads[0], 'settingsLinks'), false);
+    assert.equal(client.broadcasts.at(-1).appScheme, app.slice(0, -3));
     await client.test([], 'another-click');
     assert.equal(client.payloads[1].url, app);
     await client.send({ session_context: { session_id: 'another-task' } });
@@ -70,24 +89,49 @@ test('invalid, unrelated, or wrong-edition settings links fall back without a se
     ['cindy-ghost://bark-push/settings.html'], ['https://example.org/settings'], ['javascript:alert(1)']
   ];
   for (const links of candidates) {
-    const client = plugin('global');
+    const client = plugin('global', { kv: { appScheme: 'cindy' } });
     await client.test(links);
     assert.deepEqual(client.payloads.map(item => item.url), ['cindy://']);
   }
-  const unavailable = plugin(null);
-  await unavailable.test(['cindy://plugins/bark-push']);
-  assert.deepEqual(unavailable.payloads.map(item => item.url), ['cindy://']);
+  const defaultCn = plugin('global');
+  await defaultCn.test(['cindy://plugins/bark-push']);
+  assert.deepEqual(defaultCn.payloads.map(item => item.url), ['cindycn://']);
+
+  const kvUnavailable = plugin('global', { kvError: true });
+  await kvUnavailable.test(['cindycn://plugins/bark-push', 'cindy://plugins/bark-push']);
+  assert.deepEqual(kvUnavailable.payloads.map(item => item.url), ['cindycn://']);
 });
 
-test('without a settings link, a test opens the correct app and never inherits a chat URL', async () => {
+test('without a settings link, default falls back to cindycn:// and honors configured scheme', async () => {
   assert.equal(manifest.sessionContext, true);
-  for (const [region, app] of [['cn', 'cindycn://'], ['global', 'cindy://'], [null, 'cindy://']]) {
-    const client = plugin(region);
+  const cases = [
+    ['cn', {}, 'cindycn://'],
+    ['global', {}, 'cindycn://'],
+    [null, {}, 'cindycn://'],
+    ['global', { appScheme: 'unknown' }, 'cindycn://'],
+    ['cn', { appScheme: 'cindy' }, 'cindy://'],
+    [null, { appScheme: 'cindy' }, 'cindy://']
+  ];
+  for (const [region, kv, app] of cases) {
+    const client = plugin(region, { kv });
     await client.send({ session_context: { session_id: 'a:1.2', workdir: '/private/path' } });
     await client.test();
     assert.deepEqual(client.payloads.map(p => p.url), [app + 'session/a%3A1%2E2', app]);
     assert.equal(JSON.stringify(client.payloads).includes('/private/path'), false);
   }
+});
+
+test('broadcast app-scheme-changed updates the active scheme immediately even if /kv fails', async () => {
+  const client = plugin('cn', { kvError: true });
+  await client.send({ session_context: { session_id: 'first' } });
+  await client.broadcast({ type: 'app-scheme-changed', appScheme: 'cindy' });
+  await client.send({ session_context: { session_id: 'second' } });
+  await client.test(['cindy://plugins/bark-push'], 'after-switch');
+  assert.deepEqual(client.payloads.map(p => p.url), [
+    'cindycn://session/first',
+    'cindy://session/second',
+    'cindy://plugins/bark-push'
+  ]);
 });
 
 test('each chat uses its own ID, without forwarding the session snapshot', async () => {
@@ -98,8 +142,8 @@ test('each chat uses its own ID, without forwarding the session snapshot', async
   })));
   assert.equal(client.payloads.length, ids.length);
   for (const id of ids) {
-    const item = client.payloads.find(p => p.url === 'cindy://session/' + id);
-    assert.deepEqual(item, { markdown: '**Done**', url: 'cindy://session/' + id,
+    const item = client.payloads.find(p => p.url === 'cindycn://session/' + id);
+    assert.deepEqual(item, { markdown: '**Done**', url: 'cindycn://session/' + id,
       icon: 'https://raw.githubusercontent.com/makecindy/cindy/main/apps/desktop/resources/companion-preset-avatars/cindy.png',
       device_key: 'fake-key', title: 'Cindy', group: 'Cindy', level: 'active' });
   }
@@ -121,8 +165,12 @@ test('explicit URLs and Bark actions override automatic navigation', async () =>
 });
 
 test('missing or malformed session IDs open Cindy without creating an invalid route', async () => {
-  const client = plugin('global');
+  const defaultClient = plugin('global');
   const ids = [null, undefined, 42, '', '.hidden', 'one/two', 'task?device=other', 'a'.repeat(129)];
-  for (const session_id of ids) await client.send({ session_context: { session_id } });
-  assert.deepEqual(client.payloads.map(p => p.url), ids.map(() => 'cindy://'));
+  for (const session_id of ids) await defaultClient.send({ session_context: { session_id } });
+  assert.deepEqual(defaultClient.payloads.map(p => p.url), ids.map(() => 'cindycn://'));
+
+  const globalClient = plugin('cn', { kv: { appScheme: 'cindy' } });
+  for (const session_id of ids) await globalClient.send({ session_context: { session_id } });
+  assert.deepEqual(globalClient.payloads.map(p => p.url), ids.map(() => 'cindy://'));
 });

@@ -578,7 +578,7 @@ test('AI alerts carry only a safe summary and session link and deduplicate per t
   assert.equal(p.calls[0].callId, first.callId);
   assert.equal(p.calls[0].cancelWithCall, true);
   assert.deepEqual(JSON.parse(JSON.stringify(p.calls[0].params)), {
-    title: 'Cindy · Important', body: summary, url: 'cindy://session/task'
+    title: 'Cindy · Important', body: summary, url: 'cindycn://session/task'
   });
   assert.equal((await p.tool(' ' + summary)).result.skipped, 'duplicate');
   assert.equal((await p.tool(summary, 'task-2')).result.accepted, true);
