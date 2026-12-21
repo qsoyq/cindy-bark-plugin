@@ -12,6 +12,7 @@ const script = readFileSync(require.resolve('../cindy-bark/main.js'), 'utf8');
 function plugin(region, { kv = {}, kvError = false } = {}) {
   let dispatch, settings;
   const payloads = [];
+  const receipts = [];
   const state = { kv: { ...kv }, kvError };
   const cindy = {
     onHostMessage(handler) { dispatch = handler; },
@@ -29,7 +30,7 @@ function plugin(region, { kv = {}, kvError = false } = {}) {
         return { ok: true, result };
       }
     },
-    send() {}
+    send(msg) { receipts.push(msg); }
   };
   const broadcasts = [];
   class BroadcastChannel {
@@ -49,9 +50,13 @@ function plugin(region, { kv = {}, kvError = false } = {}) {
   vm.runInNewContext(script, { cindy, BroadcastChannel, fetch, setTimeout() {} });
   return {
     payloads,
+    receipts,
     broadcasts,
     state,
-    send: (args) => dispatch({ type: 'tool-call', tool: 'bark_send', callId: 'chat', args }),
+    send: async (args) => {
+      await dispatch({ type: 'tool-call', tool: 'bark_send', callId: 'chat', args });
+      return receipts.at(-1);
+    },
     broadcast: (data) => settings.onmessage({ data }),
     test: (settingsLinks, id = 'settings-test') =>
       settings.onmessage({ data: { type: 'test', id, settingsLinks } })
@@ -149,28 +154,53 @@ test('each chat uses its own ID, without forwarding the session snapshot', async
   }
 });
 
-test('explicit URLs and Bark actions override automatic navigation', async () => {
+test('explicit URLs and Bark actions override automatic navigation and report navigation mode', async () => {
   const client = plugin('cn');
   const session_context = { session_id: 'task-1', workdir: '/private/path' };
   const custom = 'https://example.org/report?build=42#summary';
-  await client.send({ url: custom, session_context });
-  await client.send({ action: 'none', session_context });
-  await client.send({ action: 'alert', session_context });
-  await client.send({ url: 'shortcuts://run-shortcut?name=Report', action: 'none', session_context });
-  await client.send({ url: 'javascript:bad()', session_context });
-  assert.equal(client.payloads.length, 4);
-  assert.equal(client.payloads[0].url, custom);
-  for (const i of [1, 2]) assert.equal(Object.hasOwn(client.payloads[i], 'url'), false);
-  assert.equal(client.payloads[3].url, 'shortcuts://run-shortcut?name=Report');
+  const rDefault = await client.send({ session_context });
+  const rCustom = await client.send({ url: custom, session_context });
+  const rNone = await client.send({ action: 'none', session_context });
+  const rAlert = await client.send({ action: 'alert', session_context });
+  const rBoth = await client.send({ url: 'shortcuts://run-shortcut?name=Report', action: 'none', session_context });
+  const rInvalid = await client.send({ url: 'javascript:bad()', session_context });
+  assert.equal(client.payloads.length, 5);
+  assert.equal(client.payloads[0].url, 'cindycn://session/task-1');
+  assert.equal(client.payloads[1].url, custom);
+  for (const i of [2, 3]) assert.equal(Object.hasOwn(client.payloads[i], 'url'), false);
+  assert.equal(client.payloads[4].url, 'shortcuts://run-shortcut?name=Report');
+  assert.equal(rDefault.result.navigation, 'session');
+  assert.equal(rCustom.result.navigation, 'custom');
+  assert.equal(rNone.result.navigation, 'bark_action');
+  assert.equal(rAlert.result.navigation, 'bark_action');
+  assert.equal(rBoth.result.navigation, 'custom');
+  assert.equal(rInvalid.ok, false);
+  assert.equal(rInvalid.errorCode, 'INVALID_FIELD');
 });
 
 test('missing or malformed session IDs open Cindy without creating an invalid route', async () => {
   const defaultClient = plugin('global');
   const ids = [null, undefined, 42, '', '.hidden', 'one/two', 'task?device=other', 'a'.repeat(129)];
-  for (const session_id of ids) await defaultClient.send({ session_context: { session_id } });
+  for (const session_id of ids) {
+    const receipt = await defaultClient.send({ session_context: { session_id } });
+    assert.equal(receipt.result.navigation, 'app');
+  }
   assert.deepEqual(defaultClient.payloads.map(p => p.url), ids.map(() => 'cindycn://'));
 
   const globalClient = plugin('cn', { kv: { appScheme: 'cindy' } });
-  for (const session_id of ids) await globalClient.send({ session_context: { session_id } });
+  for (const session_id of ids) {
+    const receipt = await globalClient.send({ session_context: { session_id } });
+    assert.equal(receipt.result.navigation, 'app');
+  }
   assert.deepEqual(globalClient.payloads.map(p => p.url), ids.map(() => 'cindy://'));
+});
+
+test('tool schema warns against passing action as a default', () => {
+  const sendProps = manifest.tools[0].parameters.properties;
+  assert.match(sendProps.action.description, /omit/i);
+  assert.match(sendProps.action.description, /never pass none as a default/i);
+  assert.match(sendProps.url.description, /omit both url and action/i);
+  const zh = JSON.parse(readFileSync(require.resolve('../cindy-bark/locales/zh-CN.json'), 'utf8'));
+  assert.match(zh.tools.bark_send.parameters['/properties/action'].description, /切勿将 none 当作默认值/);
+  assert.match(zh.tools.bark_send.parameters['/properties/url'].description, /同时省略 url 和 action/);
 });

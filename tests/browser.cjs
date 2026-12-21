@@ -194,12 +194,24 @@ async function exerciseHistory({ context, main, settings, prefs, key, session_co
   }, session_context);
   assert.equal(blockedOutcome.errorCode, 'INVALID_FIELD');
 
-  await main.evaluate(async (ctx) => {
+  const customGroupOutcome = await main.evaluate(async (ctx) => {
     await window.dispatch({
       type: 'tool-call', tool: 'bark_send', callId: 'grp-1',
       args: { title: 'Deploy ready', body: 'Artifact verified', group: 'Deploy', session_context: ctx }
     });
+    return window.receipt.result;
   }, session_context);
+  assert.equal(customGroupOutcome.navigation, 'session');
+
+  const actionNoneOutcome = await main.evaluate(async (ctx) => {
+    await window.dispatch({
+      type: 'tool-call', tool: 'bark_send', callId: 'act-1',
+      args: { title: 'Bark only', body: 'Action override check', group: 'ActionTest', action: 'none', session_context: ctx }
+    });
+    return window.receipt.result;
+  }, session_context);
+  assert.equal(actionNoneOutcome.accepted, true);
+  assert.equal(actionNoneOutcome.navigation, 'bark_action');
 
   // Switch to History tab and verify live records + zero horizontal overflow even at 320px.
   await settings.locator('#tab-history').click();
@@ -222,6 +234,15 @@ async function exerciseHistory({ context, main, settings, prefs, key, session_co
 
   await settings.locator('#group-filter').selectOption('Deploy');
   assert.equal(await settings.locator('.log-item').count(), 1);
+  await settings.locator('#reset-filters-btn').click();
+
+  await settings.locator('#group-filter').selectOption('ActionTest');
+  assert.equal(await settings.locator('.log-item').count(), 1);
+  await settings.locator('.log-row').first().click();
+  await settings.waitForSelector('.log-detail .diag-callout.info');
+  const actionDetailText = await settings.locator('.log-detail').innerText();
+  assert.equal(actionDetailText.includes('action=none'), true);
+  assert.equal(await settings.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await settings.locator('#reset-filters-btn').click();
 
   await settings.locator('#project-filter').selectOption('cindy-bark-plugin');

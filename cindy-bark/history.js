@@ -631,6 +631,17 @@
     return { counts, groups, projects, sessions, sessionLabels };
   }
 
+  function classifyNavigation(url, action) {
+    if (url) {
+      if (/^cindy(cn)?:\/\/session\//.test(url)) return 'session';
+      if (/^cindy(cn)?:\/\/plugins\//.test(url)) return 'settings';
+      if (/^cindy(cn)?:\/\/$/.test(url)) return 'app';
+      return 'custom';
+    }
+    if (action) return 'bark_action';
+    return null;
+  }
+
   function buildDiagnosticPayload(rec) {
     const safeMeta = sanitizeMeta(rec.meta);
     const title = sanitizeText(rec.title, MAX_TITLE, true) || 'Cindy';
@@ -639,6 +650,7 @@
     const markdown = sanitizeText(rec.markdown, MAX_TEXT, false);
     const group = sanitizeText(rec._group || rec.group, MAX_SHORT, true) || 'Cindy';
     const url = sanitizeUrl(rec.url);
+    const navigation = classifyNavigation(url, safeMeta.action);
     const payload = {
       title,
       ...(subtitle ? { subtitle } : {}),
@@ -655,6 +667,7 @@
       source: clipTrimmed(rec.source, MAX_SHORT) || null,
       alertKind: clipTrimmed(rec.alertKind, MAX_SHORT),
       status: clipTrimmed(rec.status, 32) || null,
+      navigation,
       latencyMs: Number.isFinite(rec.latencyMs) ? rec.latencyMs : null,
       httpStatus: Number.isInteger(rec.httpStatus) ? rec.httpStatus : null,
       barkCode: Number.isInteger(rec.barkCode) ? rec.barkCode : null,
@@ -705,6 +718,7 @@
     parseLocalDateTimeMs,
     filterRecords,
     computeFacets,
+    classifyNavigation,
     buildDiagnosticPayload
   };
 

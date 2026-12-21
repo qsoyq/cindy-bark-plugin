@@ -90,6 +90,14 @@ test('buildDiagnosticPayload strips internal fields and filters 1,000 indexed re
   assert.equal('device_key' in diag.payload, false);
   assert.equal(diag.payload.group, 'CI');
   assert.equal(diag.context.projectName, 'cindy-bark-plugin');
+  assert.equal(diag.navigation, 'session');
+
+  assert.equal(History.buildDiagnosticPayload(makeRecord({ url: null, meta: { action: 'none' } })).navigation, 'bark_action');
+  assert.equal(History.buildDiagnosticPayload(makeRecord({ url: null, meta: { action: 'alert' } })).navigation, 'bark_action');
+  assert.equal(History.buildDiagnosticPayload(makeRecord({ url: 'cindycn://', meta: {} })).navigation, 'app');
+  assert.equal(History.buildDiagnosticPayload(makeRecord({ url: 'cindycn://plugins/bark-push', meta: {} })).navigation, 'settings');
+  assert.equal(History.buildDiagnosticPayload(makeRecord({ url: 'https://example.org/build/1', meta: { action: 'none' } })).navigation, 'custom');
+  assert.equal(History.buildDiagnosticPayload(makeRecord({ url: null, meta: {} })).navigation, null);
 
   const bulk = [];
   const groups = ['Cindy', 'CI', 'Deploy', 'Alerts'];

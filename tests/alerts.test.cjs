@@ -575,6 +575,7 @@ test('AI alerts carry only a safe summary and session link and deduplicate per t
   const summary = 'Deployment failed. Please review the rollback.';
   const first = await p.tool(summary);
   assert.equal(first.result.accepted, true);
+  assert.equal(first.result.navigation, 'session');
   assert.equal(p.calls[0].callId, first.callId);
   assert.equal(p.calls[0].cancelWithCall, true);
   assert.deepEqual(JSON.parse(JSON.stringify(p.calls[0].params)), {
