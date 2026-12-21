@@ -25,10 +25,25 @@
   let recordSkipped = false;
   let recordSkippedLoaded = false;
   let recordSkippedPromise = null;
+  const DEFAULT_APP_SCHEME = 'cindycn';
+  let appScheme = DEFAULT_APP_SCHEME;
+  let appSchemeLoaded = false;
+  let appSchemeRevision = 0;
   let historyConfigRevision = 0;
   let alertConfigRevision = 0;
   let globalCancelRevision = 0;
   const kindCancelRevision = new Map();
+
+  function normalizeAppScheme(value) {
+    return value === 'cindy' ? 'cindy' : DEFAULT_APP_SCHEME;
+  }
+
+  async function readKvConfig() {
+    if (typeof fetch !== 'function') throw new Error('KV unavailable');
+    const response = await fetch('/kv');
+    if (!response?.ok) throw new Error('KV unavailable');
+    return response.json();
+  }
 
   // Reject common accidental disclosures. Shared across alert validation, summary
   // filtering and failed/blocked history sanitization.
@@ -754,17 +769,41 @@
     return writePromise;
   }
 
-  async function appContext() {
-    let context;
+  async function readAppScheme(configPromise = null) {
+    if (typeof fetch !== 'function') {
+      return { scheme: appScheme, known: appSchemeLoaded };
+    }
+    const startRev = appSchemeRevision;
     try {
-      const response = await cindy.request({ kind: 'app-context' });
-      if (response?.ok) context = response.context;
-    } catch { /* Fall back to the global app and English. */ }
-    const appUrl = context?.region === 'cn' ? 'cindycn://' : 'cindy://';
+      const config = await (configPromise ?? readKvConfig());
+      if (config && typeof config === 'object' && !Array.isArray(config)) {
+        if (startRev === appSchemeRevision) {
+          appScheme = normalizeAppScheme(config.appScheme);
+          appSchemeLoaded = true;
+        }
+        return { scheme: appScheme, known: true };
+      }
+    } catch { /* Fall back to cached or default cindycn scheme. */ }
+    return { scheme: appScheme, known: appSchemeLoaded };
+  }
+
+  async function appContext(configPromise = null) {
+    let context;
+    const [schemeInfo] = await Promise.all([
+      readAppScheme(configPromise),
+      (async () => {
+        try {
+          const response = await cindy.request({ kind: 'app-context' });
+          if (response?.ok) context = response.context;
+        } catch { /* Fall back to English locale. */ }
+      })()
+    ]);
+    const appUrl = schemeInfo.scheme + '://';
     return {
       zh: (context?.uiLocale ?? context?.locale) === 'zh-CN',
+      appScheme: schemeInfo.scheme,
       appUrl,
-      settingsUrl: ['cn', 'global'].includes(context?.region) ? appUrl + 'plugins/bark-push' : null
+      settingsUrl: schemeInfo.known ? appUrl + 'plugins/bark-push' : null
     };
   }
 
@@ -916,9 +955,7 @@
       const histRev = historyConfigRevision;
       recordSkippedPromise = (async () => {
         try {
-          const response = await fetch('/kv');
-          if (!response?.ok) return recordSkipped;
-          const config = await response.json();
+          const config = await readKvConfig();
           if (config && typeof config === 'object' && !Array.isArray(config) && histRev === historyConfigRevision) {
             recordSkipped = config.history?.recordSkipped === true;
             recordSkippedLoaded = true;
@@ -937,14 +974,12 @@
   }
 
   // The host exposes a saved flag here. The device key stays with the worker.
-  async function alertSettings(kind) {
+  async function alertSettings(kind, configPromise = null) {
     const startRev = alertConfigRevision;
     const revision = summaryRevision;
     const histRev = historyConfigRevision;
     try {
-      const response = await fetch('/kv');
-      if (!response.ok) return null;
-      const config = await response.json();
+      const config = await (configPromise ?? readKvConfig());
       if (!config || typeof config !== 'object' || Array.isArray(config)) return null;
       if (histRev === historyConfigRevision) {
         recordSkipped = config.history?.recordSkipped === true;
@@ -1150,7 +1185,11 @@
 
   async function notifyTask(id, entry, due) {
     entry.timer = null;
-    const [options, context] = await Promise.all([alertSettings(entry.kind), appContext()]);
+    const configPromise = readKvConfig();
+    const [options, context] = await Promise.all([
+      alertSettings(entry.kind, configPromise),
+      appContext(configPromise)
+    ]);
     // A reply, new turn or settings change may have arrived during either read.
     if (entry.cancelled) return;
     entry.waiting = false;
@@ -1466,6 +1505,12 @@
   const channel = new BroadcastChannel('bark-push.settings');
   const seen = new Set();
   channel.onmessage = async ({ data }) => {
+    if (data?.type === 'app-scheme-changed') {
+      appSchemeRevision++;
+      appScheme = normalizeAppScheme(data.appScheme);
+      appSchemeLoaded = true;
+      return;
+    }
     if (data?.type === 'history-config-changed') {
       historyConfigRevision++;
       recordSkipped = data.recordSkipped === true;
@@ -1521,7 +1566,7 @@
     if (type !== 'test' || seen.has(id)) return;
     seen.add(id);
     setTimeout(() => seen.delete(id), 60000);
-    const { zh, appUrl, settingsUrl } = await appContext();
+    const { zh, appScheme: resolvedScheme, appUrl, settingsUrl } = await appContext();
     // A desktop route does not imply an iOS route. Only use this plugin's
     // exact destination if the settings page declares it for iOS.
     const opensSettings = settingsUrl !== null && Array.isArray(data.settingsLinks)
@@ -1537,6 +1582,6 @@
       summaryMode: 'explicit',
       extraMeta: { opensSettings }
     });
-    notifyChannel({ type: 'result', id, opensSettings, ...outcome });
+    notifyChannel({ type: 'result', id, opensSettings, appScheme: resolvedScheme, ...outcome });
   };
 })();

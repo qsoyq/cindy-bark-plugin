@@ -6,6 +6,7 @@
 
 ## 最近更新
 
+- [v1.6.0](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.6.0) 新增「通知跳转」设置，默认使用国区 `cindycn://`，可切换为海外区 `cindy://`；自动提醒、测试通知和未指定 URL 的手动推送统一使用所选协议。
 - [v1.5.1](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.5.1) 精简了中英文插件简介和详情页，方便快速找到配置步骤。推送行为和权限与 v1.5.0 相同。
 - [v1.5.0](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.5.0) 新增本机[发送记录](#发送记录)和独立的 **AI 风险提示** 开关。升级时请核对新增的[只读会话历史权限](#数据与权限)。
 
@@ -68,7 +69,7 @@ AI 主动调用 `bark_alert` 时，`category=issue`（默认）对应 **AI 重�
 - **对话推送**默认返回发出通知的 Cindy 对话。比如在对话 A 发出通知后切到对话 B，点击通知仍会回到 A。若宿主未提供有效的任务 ID，则打开 Cindy。
 - 指定 `url` 时优先打开该链接。只传 `action` 时保留 Bark 的点击行为，`alert` 显示操作菜单，`none` 只打开 Bark。
 
-链接按执行电脑上的 Cindy 版本选择，国内版用 `cindycn://`，国际版用 `cindy://`。手机需要安装对应版本、登录同一账号且能访问该任务。
+默认链接协议可在插件设置的 **推送配置 → 通知跳转** 中切换，默认使用国区 `cindycn://`，也可改为海外区 `cindy://`（修改后自动保存）。手机需要安装对应地区的 Cindy 客户端、登录同一账号且能访问该任务。
 
 ## 在对话中发送
 
@@ -138,7 +139,7 @@ npm run test:browser
 
 ### 测试通知的设置页链接
 
-Bark 的一次推送只带一个 `url`，插件在发送前选择目标。设备密钥无法提供接收端的路由信息，桌面端能打开的插件地址也未必适用于 iOS。插件从当前设置页读取 `al:ios:url` 或 `al:iphone:url` 元数据，后台只接受与当前地区版本匹配且精确指向 `plugins/bark-push` 的地址。未声明、版本不匹配或链接无效时选用 Cindy 首页。整个过程只发一次，不发送 WebView 的内部地址。
+Bark 的一次推送只带一个 `url`，插件在发送前选择目标。设备密钥无法提供接收端的路由信息，桌面端能打开的插件地址也未必适用于 iOS。插件从当前设置页读取 `al:ios:url` 或 `al:iphone:url` 元数据，后台只接受与当前「通知跳转」所选协议（默认 `cindycn://`）匹配且精确指向 `plugins/bark-push` 的地址。未声明、协议不匹配或链接无效时选用所选协议对应的 Cindy 首页。整个过程只发一次，不发送 WebView 的内部地址。
 
 这是插件包维护的声明。当前 [iOS 路由](https://github.com/makecindy/cindy/blob/ad94fa7c5bef0409db137056b2bf73416ab06024/apps/mobile/app/%2Bnative-intent.ts) 和 [插件页面](https://github.com/makecindy/cindy/blob/ad94fa7c5bef0409db137056b2bf73416ab06024/apps/mobile/src/plugins/PluginsScreen.tsx#L492-L508) 尚不支持按插件 ID 直达设置，随包的 `settings.html` 因此没有声明这条链接。待 iOS 支持并验证后，可在设置页的 `<head>` 中为已验证的版本声明对应地址，例如 `<meta property="al:ios:url" content="cindy://plugins/bark-push">`。浏览器测试用模拟声明覆盖直达路径，也使用原始页面验证回退。
 

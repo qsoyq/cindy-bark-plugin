@@ -48,6 +48,9 @@ async function exerciseAlerts({ main, settings, prefs, calls, zh, appUrl, sessio
   const status = settings.locator('#alerts-status');
   const ready = () => settings.waitForSelector('#alerts:enabled');
   await ready();
+  const selectedScheme = appUrl.startsWith('cindycn:') ? 'cindycn' : 'cindy';
+  assert.equal(await settings.locator('input[name="appScheme"]:checked').inputValue(), selectedScheme);
+  assert.equal(await settings.locator('#scheme-preview-task-prefix').innerText(), appUrl);
   assert.deepEqual(await switches.evaluateAll(items => items.map(item => [item.name, item.checked])), [
     ['includeSummary', true],
     ['permission', true], ['plan_review', true], ['ask_user_question', true], ['plugin_setup', true],
@@ -87,7 +90,11 @@ async function exerciseAlerts({ main, settings, prefs, calls, zh, appUrl, sessio
   prefs.reject = false;
   await important.uncheck();
   await ready();
-  assert.deepEqual(prefs.data, { unrelated: 42, alerts: { future: false, permission: true, delaySeconds: 0, important: false } });
+  assert.deepEqual(prefs.data, {
+    unrelated: 42,
+    ...(prefs.data.appScheme ? { appScheme: prefs.data.appScheme } : {}),
+    alerts: { future: false, permission: true, delaySeconds: 0, important: false }
+  });
   await settings.reload();
   await ready();
   assert.equal(await important.isChecked(), false);
@@ -337,9 +344,13 @@ async function exerciseHistory({ context, main, settings, prefs, key, session_co
 
 async function scenario(browser, locale, dark, width, region, { links = [], opensSettings = false } = {}) {
   const zh = locale === 'zh-CN';
-  const appUrl = region === 'cn' ? 'cindycn://' : 'cindy://';
+  // Existing global-region fixtures explicitly opt into cindy://. Missing
+  // appScheme is reserved for the migration path and falls back to cindycn://.
+  const useGlobalScheme = region !== 'cn';
+  const appUrl = useGlobalScheme ? 'cindy://' : 'cindycn://';
   let key = liveKey;
   const prefs = { data: { unrelated: 42, alerts: { future: false } } };
+  if (useGlobalScheme) prefs.data.appScheme = 'cindy';
   const calls = [];
   const issues = [];
   const context = await browser.newContext({

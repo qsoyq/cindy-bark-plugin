@@ -44,6 +44,45 @@
       </div>
       <p class="note" id="note"></p>
     </form>
+    <section id="scheme-section" aria-labelledby="scheme-title">
+      <div class="heading">
+        <h2 id="scheme-title"></h2>
+        <span id="scheme-status" role="status" aria-live="polite"></span>
+      </div>
+      <p id="scheme-hint"></p>
+      <fieldset id="scheme-fieldset" aria-labelledby="scheme-title" disabled>
+        <div class="scheme-picker" role="radiogroup" aria-labelledby="scheme-title">
+          <label class="scheme-option selected" data-scheme="cindycn">
+            <input type="radio" name="appScheme" value="cindycn" checked>
+            <span class="scheme-opt-top">
+              <span class="scheme-radio-dot" aria-hidden="true"></span>
+              <span class="scheme-opt-name" id="scheme-cn-name"></span>
+              <span class="scheme-default-pill" id="scheme-default-pill"></span>
+            </span>
+            <span class="scheme-opt-url">cindycn://</span>
+          </label>
+          <label class="scheme-option" data-scheme="cindy">
+            <input type="radio" name="appScheme" value="cindy">
+            <span class="scheme-opt-top">
+              <span class="scheme-radio-dot" aria-hidden="true"></span>
+              <span class="scheme-opt-name" id="scheme-global-name"></span>
+            </span>
+            <span class="scheme-opt-url">cindy://</span>
+          </label>
+        </div>
+      </fieldset>
+      <div class="scheme-preview" aria-live="polite">
+        <div class="scheme-preview-row">
+          <span class="scheme-preview-label" id="scheme-preview-task-lbl"></span>
+          <code class="scheme-preview-code"><span class="scheme-prefix" id="scheme-preview-task-prefix">cindycn://</span>session/task-42</code>
+        </div>
+        <div class="scheme-preview-row">
+          <span class="scheme-preview-label" id="scheme-preview-test-lbl"></span>
+          <code class="scheme-preview-code"><span class="scheme-prefix" id="scheme-preview-test-prefix">cindycn://</span></code>
+        </div>
+      </div>
+      <p class="scheme-footnote" id="scheme-footnote"></p>
+    </section>
     <section aria-labelledby="alerts-title">
       <div class="heading">
         <h2 id="alerts-title"></h2>

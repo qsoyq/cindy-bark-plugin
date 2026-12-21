@@ -14,5 +14,5 @@ Requires the [Bark](https://bark.day.app/) iOS app on your iPhone and the Cindy 
 ## Privacy & notes
 
 - Notification text and task links are sent via `api.day.app` and Apple APNs—avoid sensitive information. Conversation titles and project names are used only for local filtering and never sent to Bark.
-- Returning to the conversation on tap requires the same Cindy regional edition on your phone and computer.
+- Tapping a notification opens China Cindy (`cindycn://`) by default; switch to Global (`cindy://`) under **Notification link** in plugin settings.
 - Independent third-party plugin, unaffiliated with Bark. Thanks to [Finb/Bark](https://github.com/Finb/Bark).

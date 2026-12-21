@@ -13,6 +13,14 @@
       connSaved: 'Saved · api.day.app',
       connEmpty: 'Not set',
       viewInHistory: 'View in History →',
+      schemeTitle: 'Notification link',
+      schemeHint: 'Changes save automatically. Choose which Cindy iOS edition opens when you tap a notification.',
+      schemeCnName: 'China',
+      schemeDefaultPill: 'Default',
+      schemeGlobalName: 'Global',
+      schemePreviewTask: 'Task alert',
+      schemePreviewTest: 'Test push',
+      schemeFootnote: 'Used for automatic alerts, AI alerts, test pushes, and manual pushes without an explicit url.',
       alertsTitle: 'Automatic notifications',
       alertsHint: 'Changes save automatically. Bark receives the notification and a link with the task ID.',
       includeSummary: ['Include message summaries in notifications', 'Send up to 120 characters from the current AI reply or alert to Bark. This may appear on your lock screen. Turn off for generic notifications.'],
@@ -38,7 +46,7 @@
       test: 'Send test', both: 'Save & send test', save: 'Save', clear: 'Remove', confirm: 'Confirm removal',
       loading: 'Reading settings…', sending: 'Sending test…', stored: 'Device key saved.', removed: 'Device key removed.',
       success: 'Bark accepted the test. Tap the notification to return to bark-push settings.',
-      fallback: 'Bark accepted the test. No iOS link is available for this settings page, so the notification opens Cindy.',
+      fallback: (scheme) => `Bark accepted the test. No iOS link is available for this settings page, so the notification opens Cindy via ${scheme}://.`,
       invalid: 'Enter only the device key, without the URL or spaces.',
       saveError: 'Could not save or remove the key. Check the plugin permissions and try again.',
       readError: 'Could not read the saved status. Reopen the plugin settings.',
@@ -125,6 +133,14 @@
       connSaved: '已保存 · api.day.app',
       connEmpty: '未配置',
       viewInHistory: '在记录中查看 →',
+      schemeTitle: '通知跳转',
+      schemeHint: '修改后自动保存。决定轻点 Bark 通知时唤起哪个地区的 Cindy iOS 客户端。',
+      schemeCnName: '国区',
+      schemeDefaultPill: '默认',
+      schemeGlobalName: '海外区',
+      schemePreviewTask: '任务通知',
+      schemePreviewTest: '测试通知',
+      schemeFootnote: '适用于自动通知、AI 主动提醒、测试通知，以及未指定 url 的手动推送。',
       alertsTitle: '自动通知',
       alertsHint: '修改后自动保存。Bark 会收到提醒和含任务 ID 的链接。',
       includeSummary: ['通知包含消息摘要', '从本轮 AI 回复或重要提醒中提取最多 120 字，发往 Bark，可能在锁屏显示。关闭后自动通知只显示固定文案。'],
@@ -150,7 +166,7 @@
       test: '发送测试通知', both: '保存并测试', save: '保存', clear: '移除', confirm: '确认移除',
       loading: '正在读取配置…', sending: '正在发送测试通知…', stored: '已保存设备密钥。', removed: '已移除设备密钥。',
       success: 'Bark 已受理测试通知，轻点通知即可返回 bark-push 设置页。',
-      fallback: 'Bark 已受理测试通知。此设置页暂无 iOS 深链，轻点通知会打开 Cindy。',
+      fallback: (scheme) => `Bark 已受理测试通知。此设置页暂无 iOS 深链，轻点通知会通过 ${scheme}:// 打开 Cindy。`,
       invalid: '请只填写设备密钥，不要包含网址或空格。',
       saveError: '无法保存或移除密钥，请检查插件权限后重试。',
       readError: '无法读取密钥保存状态，请重新打开插件设置。',
@@ -408,6 +424,18 @@
     byId('tab-history-label').textContent = t.tabHistory;
     byId('hint').textContent = t.hint;
     byId('note').textContent = t.note;
+    byId('scheme-title').textContent = t.schemeTitle;
+    byId('scheme-hint').textContent = t.schemeHint;
+    byId('scheme-cn-name').textContent = t.schemeCnName;
+    byId('scheme-default-pill').textContent = t.schemeDefaultPill;
+    byId('scheme-global-name').textContent = t.schemeGlobalName;
+    byId('scheme-preview-task-lbl').textContent = t.schemePreviewTask;
+    byId('scheme-preview-test-lbl').textContent = t.schemePreviewTest;
+    byId('scheme-footnote').textContent = t.schemeFootnote;
+    const cnRadio = document.querySelector('#scheme-fieldset input[value="cindycn"]');
+    const globalRadio = document.querySelector('#scheme-fieldset input[value="cindy"]');
+    if (cnRadio) cnRadio.setAttribute('aria-label', `${t.schemeCnName} (cindycn://)`);
+    if (globalRadio) globalRadio.setAttribute('aria-label', `${t.schemeGlobalName} (cindy://)`);
     jumpHistory.textContent = t.viewInHistory;
     byId('debug-skip-text').textContent = t.debugSkip;
     byId('debug-skip-label').title = t.debugSkipTitle;
@@ -1036,14 +1064,22 @@
     }
   }
 
+  const DEFAULT_APP_SCHEME = 'cindycn';
   const alertSeconds = [0, 15, 30, 60, 180];
+  let currentScheme = DEFAULT_APP_SCHEME;
   let currentAlerts = {};
+  let schemeBroadcastRevision = 0;
   let alertsBroadcastRevision = 0;
   let historyConfigBroadcastRevision = 0;
+  let latestBroadcastScheme = null;
   let latestBroadcastAlerts = null;
   let latestBroadcastRecordSkipped = null;
   let kvLockSeq = 0;
   const kvLockWaiters = new Set();
+
+  function normalizeAppScheme(value) {
+    return value === 'cindy' ? 'cindy' : DEFAULT_APP_SCHEME;
+  }
 
   function wakeKvLockWaiters() {
     for (const wake of [...kvLockWaiters]) {
@@ -1179,7 +1215,7 @@
   async function mutateKv(applyPatch) {
     return withKvLock(async ({ signal, assertLease }) => {
       for (let attempt = 0; attempt < 2; attempt++) {
-        const revBefore = alertsBroadcastRevision + historyConfigBroadcastRevision;
+        const revBefore = alertsBroadcastRevision + historyConfigBroadcastRevision + schemeBroadcastRevision;
         const cfg = await readConfig(signal);
         const nextCfg = applyPatch(cfg);
         await assertLease();
@@ -1189,7 +1225,7 @@
           ...(signal ? { signal } : {})
         });
         if (!res.ok) throw new Error();
-        if (alertsBroadcastRevision + historyConfigBroadcastRevision === revBefore) {
+        if (alertsBroadcastRevision + historyConfigBroadcastRevision + schemeBroadcastRevision === revBefore) {
           return nextCfg;
         }
       }
@@ -1204,6 +1240,35 @@
       if (!res.ok) throw new Error();
       return nextCfg;
     });
+  }
+
+  function renderSchemeControls(scheme, { pulse = false } = {}) {
+    const normalized = normalizeAppScheme(scheme);
+    const fields = byId('scheme-fieldset');
+    if (fields) {
+      for (const input of fields.querySelectorAll('input[name="appScheme"]')) {
+        const matched = input.value === normalized;
+        input.checked = matched;
+        const option = input.closest('.scheme-option');
+        if (option) option.classList.toggle('selected', matched);
+      }
+    }
+    const prefix = normalized + '://';
+    for (const id of ['scheme-preview-task-prefix', 'scheme-preview-test-prefix']) {
+      const el = byId(id);
+      if (!el) continue;
+      el.textContent = prefix;
+      if (pulse) {
+        el.classList.remove('pulse');
+        void el.offsetWidth;
+        el.classList.add('pulse');
+      }
+    }
+  }
+
+  function applySchemeToForm(nextScheme, opts) {
+    currentScheme = normalizeAppScheme(nextScheme);
+    renderSchemeControls(currentScheme, opts);
   }
 
   function applyAlertsToForm(nextAlerts) {
@@ -1281,6 +1346,12 @@
         void loadHistory();
         return;
       }
+      if (data.type === 'app-scheme-changed') {
+        schemeBroadcastRevision++;
+        latestBroadcastScheme = normalizeAppScheme(data.appScheme);
+        applySchemeToForm(latestBroadcastScheme, { pulse: true });
+        return;
+      }
       if (data.type === 'history-config-changed') {
         historyConfigBroadcastRevision++;
         latestBroadcastRecordSkipped = data.recordSkipped === true;
@@ -1311,6 +1382,8 @@
   }
 
   async function initAlerts() {
+    const schemeFields = byId('scheme-fieldset');
+    const schemeStatus = byId('scheme-status');
     const fields = byId('alerts');
     const status = byId('alerts-status');
     byId('alerts-title').textContent = t.alertsTitle;
@@ -1321,10 +1394,17 @@
       [t.resultsGroup, ['error', 'completed']],
       [t.aiGroup, ['important', 'risk', 'riskTimeSensitive']]
     ];
+    const startSchemeRev = schemeBroadcastRevision;
     const startAlertsRev = alertsBroadcastRevision;
     const startHistRev = historyConfigBroadcastRevision;
     try {
       const cfg = await readConfig();
+      if (schemeBroadcastRevision === startSchemeRev) {
+        currentScheme = normalizeAppScheme(cfg.appScheme);
+      } else if (latestBroadcastScheme !== null) {
+        currentScheme = latestBroadcastScheme;
+      }
+      renderSchemeControls(currentScheme);
       if (alertsBroadcastRevision === startAlertsRev) {
         currentAlerts = cfg.alerts ?? {};
       } else if (latestBroadcastAlerts) {
@@ -1337,10 +1417,37 @@
       }
       renderMetricsAndFacets();
     } catch {
+      schemeStatus.textContent = t.alertsReadError;
+      schemeStatus.className = 'error';
       status.textContent = t.alertsReadError;
       status.className = 'error';
       return;
     }
+    schemeFields.disabled = false;
+    schemeFields.addEventListener('change', async ({ target }) => {
+      if (target.name !== 'appScheme') return;
+      const nextScheme = normalizeAppScheme(target.value);
+      schemeFields.disabled = true;
+      schemeStatus.className = '';
+      schemeStatus.textContent = t.saving;
+      renderSchemeControls(nextScheme, { pulse: true });
+      try {
+        const nextCfg = await mutateKv((cfg) => ({ ...cfg, appScheme: nextScheme }));
+        currentScheme = normalizeAppScheme(nextCfg.appScheme);
+        renderSchemeControls(currentScheme);
+        if (nextCfg.alerts) applyAlertsToForm(nextCfg.alerts);
+        hist.recordSkipped = nextCfg.history?.recordSkipped === true;
+        postSettingsMessage({ type: 'app-scheme-changed', appScheme: currentScheme });
+        schemeStatus.textContent = t.saved;
+        schemeStatus.className = 'saved-flash';
+      } catch {
+        renderSchemeControls(currentScheme);
+        schemeStatus.className = 'error';
+        schemeStatus.textContent = t.alertsSaveError;
+      } finally {
+        schemeFields.disabled = false;
+      }
+    });
     for (const [title, keys] of groups) {
       if (title) {
         const heading = document.createElement('h3');
@@ -1384,6 +1491,7 @@
         const nextCfg = await mutateKv((cfg) => ({ ...cfg, alerts: { ...cfg.alerts, [key]: value } }));
         currentAlerts = { ...(nextCfg.alerts ?? {}) };
         applyAlertsToForm(currentAlerts);
+        applySchemeToForm(nextCfg.appScheme);
         hist.recordSkipped = nextCfg.history?.recordSkipped === true;
         if (value === false) cancelReminders(key);
         postSettingsMessage({ type: 'alerts-config-changed', alerts: currentAlerts, changedKey: key });
@@ -1462,11 +1570,11 @@
       const probe = () => channel.postMessage({ type: 'probe', id });
       const interval = setInterval(probe, 300);
       let timer = setTimeout(() => finish(t.unavailable), 7000);
-      function finish(error, opensSettings = false) {
+      function finish(error, opensSettings = false, appScheme = currentScheme) {
         clearInterval(interval);
         clearTimeout(timer);
         channel.close();
-        resolve({ error, opensSettings });
+        resolve({ error, opensSettings, appScheme });
       }
       channel.onmessage = ({ data }) => {
         if (data?.id !== id) return;
@@ -1483,7 +1591,7 @@
           ).filter((link) => /^cindy(cn)?:\/\/plugins\/bark-push$/.test(link));
           channel.postMessage({ type: 'test', id, settingsLinks });
         } else if (data.type === 'result' && sent) {
-          finish(data.ok ? null : data.message || t.unknown, data.opensSettings === true);
+          finish(data.ok ? null : data.message || t.unknown, data.opensSettings === true, data.appScheme);
         }
       };
       probe();
@@ -1518,8 +1626,9 @@
       }
       if (action === 'test') {
         show(t.sending);
-        const { error, opensSettings } = await sendTest().catch(() => ({ error: t.unavailable }));
-        show(error || (opensSettings ? t.success : t.fallback), error ? 'error' : 'success', true);
+        const { error, opensSettings, appScheme } = await sendTest().catch(() => ({ error: t.unavailable }));
+        const resolvedScheme = normalizeAppScheme(appScheme ?? currentScheme);
+        show(error || (opensSettings ? t.success : t.fallback(resolvedScheme)), error ? 'error' : 'success', true);
       }
     } catch {
       show(t.saveError, 'error');
@@ -1546,6 +1655,7 @@
       const nextCfg = await mutateKv((cfg) => ({ ...cfg, history: { ...cfg.history, recordSkipped: next } }));
       hist.recordSkipped = nextCfg.history?.recordSkipped === true;
       if (nextCfg.alerts) applyAlertsToForm(nextCfg.alerts);
+      applySchemeToForm(nextCfg.appScheme);
       postSettingsMessage({ type: 'history-config-changed', recordSkipped: hist.recordSkipped });
       renderHistory();
       showToast(hist.recordSkipped ? t.skipOnToast : t.skipOffToast);

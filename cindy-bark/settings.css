@@ -118,7 +118,7 @@ form, #panel-config section { padding: 14px 16px; }
 .heading { justify-content: space-between; margin-bottom: 7px; }
 #panel-config label { font-weight: 600; }
 #panel-config p { margin: 6px 0 0; overflow-wrap: anywhere; }
-#hint, #state, .note, #alerts-hint, #alerts-status, #panel-config small {
+#hint, #state, .note, #scheme-hint, #scheme-status, #alerts-hint, #alerts-status, #panel-config small {
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -148,7 +148,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 #panel-config button.primary:not(:disabled):hover { background-color: var(--text-primary, CanvasText); opacity: .87; }
 #clear { border-color: transparent; margin-inline-start: auto; padding-inline: 6px; }
 #panel-config button#clear { border-color: transparent; }
-#clear, #result.error, #alerts-status.error { color: var(--err-fg); }
+#clear, #result.error, #scheme-status.error, #alerts-status.error { color: var(--err-fg); }
 .result-row {
   display: flex;
   align-items: baseline;
@@ -166,11 +166,164 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 #panel-config h2 { font-size: 15px; margin: 0; }
 #panel-config h3 { font-size: 12px; margin: 18px 0 3px; color: var(--text-muted); }
 fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
-fieldset label {
+#alerts label {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   cursor: pointer; padding: 10px 0; min-height: 44px; overflow-wrap: anywhere;
 }
-fieldset label + label { border-top: 1px solid var(--separator); }
+#alerts label + label { border-top: 1px solid var(--separator); }
+
+/* Notification link (appScheme) */
+#scheme-status.saved-flash { color: var(--ok-fg); }
+#scheme-fieldset:disabled { opacity: .65; }
+.scheme-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  margin-top: 10px;
+  border-radius: 10px;
+  background: var(--subtle-track);
+}
+#panel-config label.scheme-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  font-weight: 400;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+#scheme-fieldset:disabled label.scheme-option { cursor: default; }
+#scheme-fieldset:not(:disabled) label.scheme-option:hover:not(.selected) {
+  background: var(--surface-hover);
+}
+#panel-config label.scheme-option.selected {
+  background: var(--surface, light-dark(#ffffff, #2e2e36));
+  border-color: var(--border-soft);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+.scheme-option input[type="radio"] {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.scheme-option:has(input:focus-visible) {
+  outline: 2px solid var(--text-primary, Highlight);
+  outline-offset: 1px;
+}
+.scheme-opt-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.scheme-radio-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 140ms ease;
+}
+.scheme-radio-dot::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ok-dot);
+  transform: scale(0);
+  transition: transform 140ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+.scheme-option.selected .scheme-radio-dot { border-color: var(--ok-dot); }
+.scheme-option.selected .scheme-radio-dot::after { transform: scale(1); }
+.scheme-opt-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.scheme-option.selected .scheme-opt-name {
+  color: var(--text-primary, CanvasText);
+  font-weight: 600;
+}
+.scheme-default-pill {
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.2;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: var(--ok-bg);
+  color: var(--ok-fg);
+  border: 1px solid var(--ok-border);
+  white-space: nowrap;
+  flex: none;
+}
+.scheme-opt-url {
+  font: 500 12px/1.25 var(--font-mono);
+  color: var(--text-subtle);
+  padding-left: 19px;
+  letter-spacing: -0.01em;
+}
+.scheme-option.selected .scheme-opt-url {
+  color: var(--text-primary, CanvasText);
+  font-weight: 600;
+}
+.scheme-preview {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--separator);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.scheme-preview-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.scheme-preview-label {
+  font-size: 11px;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+.scheme-preview-code {
+  font: 500 11.5px/1.3 var(--font-mono);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.scheme-prefix {
+  color: var(--ok-fg);
+  font-weight: 650;
+  padding: 1px 0 1px 2px;
+  margin-left: -2px;
+  border-radius: 3px;
+  background: var(--ok-bg);
+  transition: background-color 240ms ease;
+}
+.scheme-prefix.pulse {
+  animation: schemePulse 420ms ease;
+}
+@keyframes schemePulse {
+  0% { background: color-mix(in srgb, var(--ok-dot) 38%, transparent); }
+  100% { background: var(--ok-bg); }
+}
+.scheme-footnote {
+  margin-top: 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-subtle);
+}
 #panel-config small { display: block; font-weight: 400; margin-top: 1px; }
 #panel-config select { padding: 6px 8px; flex: none; cursor: pointer; background: var(--surface, Field); }
 [role="switch"] {
@@ -845,6 +998,9 @@ fieldset label + label { border-top: 1px solid var(--separator); }
 @media (forced-colors: active) {
   [role="switch"], .mini-switch { appearance: auto; }
   [role="switch"]::before, .mini-switch::before { display: none; }
+  #panel-config label.scheme-option.selected { border-color: Highlight; }
+  .scheme-option.selected .scheme-radio-dot { border-color: Highlight; }
+  .scheme-option.selected .scheme-radio-dot::after { background: Highlight; }
 }
 
 @media (max-width: 460px) {
@@ -871,4 +1027,6 @@ fieldset label + label { border-top: 1px solid var(--separator); }
   form, #panel-config section, .history-panel { padding: 10px; }
   .feed-scroll { margin: 0 -10px; padding: 0 10px; }
   #panel-config button:not(.link-btn) { padding-inline: 9px; }
+  #panel-config label.scheme-option { padding: 8px 9px; }
+  .scheme-opt-url { font-size: 11.5px; }
 }
