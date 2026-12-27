@@ -63,7 +63,7 @@
   "tools": [
     {
       "name": "bark_send",
-      "description": "Send a user-requested Bark push via POST https://api.day.app/push using the saved device key. No file writes. Use bark_alert for proactive findings. Never bypass disabled alerts or retry an uncertain delivery.",
+      "description": "Send a user-requested Bark push. For another task, set url to the session where the user can act. POST to https://api.day.app/push with the saved key. No file writes. Use bark_alert for proactive findings. Never bypass disabled alerts or retry an uncertain delivery.",
       "parameters": {
         "type": "object",
         "additionalProperties": false,
@@ -104,7 +104,7 @@
           },
           "url": {
             "type": "string",
-            "description": "Optional link to open on tap, including app URL schemes. Omit both url and action to return to the current Cindy conversation."
+            "description": "Tap destination. When a scheduler reports another task, use the target task's sessionUrl from list_sessions, preserve device and omit action. Never substitute the scheduler link. A link in body does not set the destination. Also accepts user-requested web or app URLs. Omit both url and action to return to the calling conversation."
           },
           "image": {
             "type": "string",
@@ -175,7 +175,7 @@
     },
     {
       "name": "bark_alert",
-      "description": "Proactively alert the user once about a verified issue or risk needing action, such as a failed deployment, outage, data/security risk or unresolved blocker. Use category=risk for data, security, destructive or release risks and category=issue (default) for general failures or blockers. Skip routine progress, transient errors and duplicate prompts. POST to https://api.day.app/push with the saved key, task link and a summary or generic text per settings. No file writes. Respect skipped results. Never retry or fall back to bark_send.",
+      "description": "Proactively alert once about a verified issue or risk needing action. When reporting another task, set url to its sessionUrl. If the target is unknown, look it up before sending. Use category=risk for data, security, destructive or release risks and category=issue (default) for failures or blockers. Skip routine progress, transient errors and duplicate prompts. POST to https://api.day.app/push with the saved key, task link and summary or generic text per settings. No file writes. Respect skipped results. Never retry or fall back to bark_send.",
       "parameters": {
         "type": "object",
         "additionalProperties": false,
@@ -194,6 +194,10 @@
             ],
             "default": "issue",
             "description": "Alert category. Use risk for verified data, security, destructive or release risks; use issue (default) for general blockers, build failures or outages."
+          },
+          "url": {
+            "type": "string",
+            "description": "Tap destination. For another task, use its verified sessionUrl from list_sessions, never the scheduler link. Only cindy://session/<id> or cindycn://session/<id> with optional ?device=<64 hex digits>. Preserve device. The plugin applies the configured app scheme. Omit only for the calling task. Keep links out of summary."
           }
         },
         "required": [

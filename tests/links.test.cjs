@@ -195,6 +195,24 @@ test('missing or malformed session IDs open Cindy without creating an invalid ro
   assert.deepEqual(globalClient.payloads.map(p => p.url), ids.map(() => 'cindy://'));
 });
 
+test('both tools direct scheduled notifications to the actionable session in both languages', async () => {
+  const zh = require('../cindy-bark/locales/zh-CN.json');
+  for (const tool of manifest.tools) {
+    const localized = zh.tools[tool.name];
+    assert.match(tool.description, /url/i);
+    assert.match(localized.description, /url/);
+    for (const description of [tool.parameters.properties.url.description, localized.parameters['/properties/url'].description]) {
+      assert.match(description, /sessionUrl/);
+      assert.match(description, /device/);
+      assert.match(description, /scheduler|调度/i);
+    }
+  }
+  const client = plugin('cn');
+  const url = 'cindy://session/needs-input?device=' + 'aa'.repeat(32);
+  await client.send({ body: 'Review', url, session_context: { session_id: 'monitor', task_kind: 'scheduler' } });
+  assert.equal(client.payloads[0].url, url);
+});
+
 test('tool schema warns against passing action as a default', () => {
   const sendProps = manifest.tools[0].parameters.properties;
   assert.match(sendProps.action.description, /omit/i);

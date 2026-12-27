@@ -8,6 +8,7 @@ Requires the [Bark](https://bark.day.app/) iOS app on your iPhone and the Cindy 
 ## Features
 
 - **Automatic alerts**: Toggle switches for input requests, task errors, task completion, and AI risk alerts. Short message summaries are on by default and can be turned off for generic text.
+- **Scheduled checks** can link directly to the conversation that needs your input. Bark receives the device ID if the link includes one.
 - **Manual pushes**: Send custom reminders, links, or images from chat—try `$bark-push Remind me that the backup finished.`
 - **History**: Inspect delivery status, lock-screen previews, and failure reasons in the **History** tab. Records stay local on this computer.
 

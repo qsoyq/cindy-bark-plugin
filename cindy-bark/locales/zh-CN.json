@@ -12,7 +12,7 @@
   },
   "tools": {
     "bark_send": {
-      "description": "按用户要求，通过已保存的密钥向 https://api.day.app/push 发送一条 Bark 通知，不写文件。AI 主动报信使用 bark_alert。不得绕过已关闭的提醒或重发结果未知的通知。",
+      "description": "按用户要求发送一条 Bark 通知。替其他任务提醒时，用 url 指向用户能实际处理问题的会话。使用已保存的密钥发送至 https://api.day.app/push，不写文件。AI 主动报信使用 bark_alert。不得绕过已关闭的提醒或重发结果未知的通知。",
       "parameters": {
         "/properties/body": {
           "description": "通知正文。省略时使用 Cindy 的简短问候。正文和 markdown 二选一。"
@@ -33,7 +33,7 @@
           "description": "通知图标的 HTTP(S) 地址，默认使用 Cindy 官方虚拟形象头像。"
         },
         "/properties/url": {
-          "description": "点击后打开的链接，支持 App URL Scheme。同时省略 url 和 action 时默认返回当前 Cindy 对话。"
+          "description": "点击通知时打开的链接。调度替其他任务提醒时，传 list_sessions 中待处理会话的完整 sessionUrl，保留 device，省略 action。不要用调度会话链接，正文里的链接不会改变点击目标。也支持用户指定的网页或 App 链接。同时省略 url 和 action 时返回发出通知的会话。"
         },
         "/properties/image": {
           "description": "展开通知时显示的图片 HTTP(S) 地址。"
@@ -74,13 +74,16 @@
       }
     },
     "bark_alert": {
-      "description": "发现已核实且需要用户及时处理的部署失败、服务故障、数据/安全风险或无法自行解决的阻塞时，主动提醒一次。数据、安全、破坏性操作或发布风险传 category=risk；一般阻塞或故障传 category=issue（默认）。跳过普通进度、临时错误和已有的 Cindy 确认或任务状态提醒。通过已保存的密钥向 https://api.day.app/push 发送当前任务链接，按设置附上摘要或固定文案，不写文件。已跳过或结果未知时不要重发或改用 bark_send。",
+      "description": "发现已核实且需要用户及时处理的故障或风险时，主动提醒一次。替其他任务提醒时，必须用 url 指向待处理会话，先查到该任务的 sessionUrl 再发。数据、安全、破坏性操作或发布风险传 category=risk，一般阻塞或故障传 category=issue（默认）。跳过普通进度、临时错误和已有的 Cindy 确认或任务状态提醒。使用已保存的密钥向 https://api.day.app/push 发送任务链接，按设置附上摘要或固定文案，不写文件。已跳过或结果未知时不要重发或改用 bark_send。",
       "parameters": {
         "/properties/summary": {
           "description": "用一句话说明情况和建议操作，最多 120 字。锁屏可见，不含密钥、原始日志、命令、路径、链接或隐私信息。"
         },
         "/properties/category": {
           "description": "提醒分类。数据、安全、破坏性操作或发布风险用 risk；一般阻塞、构建失败或服务故障用 issue（默认）。"
+        },
+        "/properties/url": {
+          "description": "点击通知时打开的会话。调度代报必须传 list_sessions 中待处理会话的 sessionUrl，保留 device，不要传调度链接或把链接写进 summary。仅支持 cindy://session/<id> 或 cindycn://session/<id>，可带 ?device=<64 位十六进制值>。插件按设置选择打开的客户端。仅提醒当前会话自身时省略。"
         }
       }
     }

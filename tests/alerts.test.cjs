@@ -230,7 +230,8 @@ test('manifest declares history hostTool for session metadata and bark_alert cat
   assert.deepEqual(manifest.agent, { hostTools: ['history'] });
   assert.deepEqual(manifest.tools.map(t => t.name), ['bark_send', 'bark_alert']);
   const schema = manifest.tools[1].parameters;
-  assert.deepEqual(Object.keys(schema.properties), ['summary', 'category']);
+  assert.deepEqual(Object.keys(schema.properties), ['summary', 'category', 'url']);
+  assert.equal(schema.properties.url.type, 'string');
   assert.deepEqual(schema.properties.category.enum, ['issue', 'risk']);
   assert.deepEqual(schema.required, ['summary']);
   assert.equal(schema.properties.summary.maxLength, 120);
@@ -589,6 +590,48 @@ test('AI alerts carry only a safe summary and session link and deduplicate per t
   assert.equal((await p.tool('Another issue')).errorCode, 'OUTCOME_UNKNOWN');
   assert.equal((await p.tool('Another issue')).result.skipped, 'duplicate');
   assert.equal(p.posts.length, 4);
+});
+
+test('a scheduler can link to the session needing input, keeping the device and chosen app', async () => {
+  const p = plugin({ includeSummary: false });
+  const device = 'ab'.repeat(32);
+  const url = 'cindy://session/review%3A1.2?device=' + device;
+  const session_context = { session_id: 'monitor', task_kind: 'scheduler', workdir: '/private/monitor' };
+  const args = { url, session_context, category: 'risk' };
+  const summary = 'Review the release.';
+  const receipt = await p.tool(summary, 'monitor', args);
+  assert.equal(receipt.result?.navigation, 'session');
+  assert.equal(p.posts[0].url, 'cindycn://session/review%3A1%2E2?device=' + device);
+  assert.equal(p.posts[0].level, 'timeSensitive');
+  assert.equal(p.posts[0].body.includes(summary), false);
+  assert.deepEqual(Object.keys(p.calls[0].params).sort(), ['body', 'level', 'title', 'url']);
+  await p.flush();
+  assert.equal(p.history()[0].sessionId, 'monitor');
+  assert.equal(p.history()[0].url, p.posts[0].url);
+  assert.equal((await p.tool(summary, 'monitor', args)).result.skipped, 'duplicate');
+  assert.equal((await p.tool(summary, 'monitor', { ...args, url: 'cindycn://session/other' })).result.accepted, true);
+  assert.equal(p.posts[1].url, 'cindycn://session/other');
+  p.host.config.alerts.risk = false;
+  assert.equal((await p.tool('Another risk', 'monitor', args)).result.skipped, 'disabled');
+  assert.equal((await p.tool(summary, null, { url })).result.skipped, 'no_session');
+  assert.equal(p.posts.length, 2);
+});
+
+test('invalid AI destinations never dispatch, fall back to the caller or enter history', async () => {
+  const p = plugin();
+  for (const url of [null, 42, '', 'https://example.org', 'shortcuts://run', 'cindy://plugins/bark-push',
+    'cindy://session/', 'cindy://session/../task', 'cindy://session/a%2Fb', 'cindy://session/%ZZ',
+    'cindy://session/token%3Aprivate', 'cindy://session/task#private', 'cindy://session/task?device=bad',
+    'cindy://session/task?device=' + 'a'.repeat(64) + '&token=private', 'cindy://session/a%253Fb']) {
+    const result = await p.tool('Review the release.', 'monitor', { url });
+    assert.equal(result.errorCode, 'INVALID_FIELD');
+    assert.match(result.message, /url/);
+  }
+  await p.flush();
+  assert.equal(p.calls.length, 0);
+  assert.ok(p.history().length > 0);
+  assert.ok(p.history().every(row => row.errorReason === 'url' && !row.url));
+  assert.equal(JSON.stringify(p.history()).includes('token=private'), false);
 });
 
 test('invalid or disabled AI alerts never dispatch and explicit manual requests still work', async () => {

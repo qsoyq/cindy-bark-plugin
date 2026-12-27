@@ -174,12 +174,13 @@ async function exerciseAlerts({ main, settings, prefs, calls, zh, appUrl, sessio
   assert.doesNotMatch(JSON.stringify(prefs.data), /fake-device-key|bark_token|Sync preferences|ignored/);
 }
 
-async function exerciseHistory({ context, main, settings, prefs, key, session_context, issues }) {
+async function exerciseHistory({ context, main, settings, prefs, key, session_context, issues, appUrl }) {
   // Send a risk alert, a blocked invalid risk alert, and a custom-group manual push.
   const riskOutcome = await main.evaluate(async (ctx) => {
     await window.dispatch({
       type: 'tool-call', tool: 'bark_alert', callId: 'risk-1',
-      args: { summary: 'Production DB migration blocked', category: 'risk', session_context: ctx }
+      args: { summary: 'Production DB migration blocked', category: 'risk', session_context: ctx,
+        url: 'cindy://session/migration?device=' + 'ab'.repeat(32) }
     });
     return window.receipt.result;
   }, session_context);
@@ -226,6 +227,9 @@ async function exerciseHistory({ context, main, settings, prefs, key, session_co
   assert.equal(dbDump.includes('leak.example'), false);
   assert.equal(dbDump.includes('edge-gateway'), true);
   assert.equal(dbDump.includes('Gateway rollout'), true);
+  const risk = JSON.parse(dbDump).find(r => r.source === 'risk' && r.status === 'delivered');
+  assert.equal(risk.sessionId, session_context.session_id);
+  assert.equal(risk.url, appUrl + 'session/migration?device=' + 'ab'.repeat(32));
 
   // Filter by Risk source (delivered + blocked invalid), Bark group, and cascading Project -> Conversation.
   await settings.locator('#source-filter').selectOption('risk');
@@ -270,7 +274,8 @@ async function exerciseHistory({ context, main, settings, prefs, key, session_co
   const dup = await main.evaluate(async (ctx) => {
     await window.dispatch({
       type: 'tool-call', tool: 'bark_alert', callId: 'risk-dup',
-      args: { summary: 'Production DB migration blocked', category: 'risk', session_context: ctx }
+      args: { summary: 'Production DB migration blocked', category: 'risk', session_context: ctx,
+        url: 'cindy://session/migration?device=' + 'ab'.repeat(32) }
     });
     return window.receipt.result;
   }, session_context);
@@ -532,7 +537,7 @@ async function scenario(browser, locale, dark, width, region, { links = [], open
     assert.equal(calls[3].params.url, appUrl);
     assert.equal((await push({ level: 'loud' })).errorCode, 'INVALID_FIELD');
     await exerciseAlerts({ main, settings, prefs, calls, zh, appUrl, session_context });
-    await exerciseHistory({ context, main, settings, prefs, key, session_context, issues });
+    await exerciseHistory({ context, main, settings, prefs, key, session_context, issues, appUrl });
     await token.fill('replacement-key');
     await settings.locator('#save').click();
     await settings.waitForFunction(() => !document.querySelector('#clear').disabled);
