@@ -811,6 +811,24 @@
     return typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id);
   }
 
+  function sessionLink(appUrl, id, device = '') {
+    if (!validSession(id)) return appUrl;
+    return appUrl + 'session/' + encodeURIComponent(id).replaceAll('.', '%2E') +
+      (device ? '?device=' + device : '');
+  }
+
+  // Proactive alerts may point only to a Cindy session. Rebuild the route using
+  // the user's app preference, without forwarding arbitrary URLs or parameters.
+  function alertTarget(url) {
+    if (typeof url !== 'string') return null;
+    const match = /^cindy(?:cn)?:\/\/session\/([^/?#]{1,384})(?:\?device=([a-fA-F0-9]{64}))?$/.exec(url);
+    if (!match) return null;
+    let id;
+    try { id = decodeURIComponent(match[1]); } catch { return null; }
+    if (!validSession(id) || storedSensitiveValue.test(id)) return null;
+    return { id, device: match[2] || '' };
+  }
+
   function chatNavigation(args) {
     if (typeof args !== 'object' || !args || Array.isArray(args)) return null;
     if (Object.hasOwn(args, 'url')) return 'custom';
@@ -831,11 +849,7 @@
     }
     // Bark gives url precedence over action, so leave explicit actions alone.
     if (!Object.hasOwn(params, 'url') && !Object.hasOwn(params, 'action')) {
-      const id = session?.session_id;
-      // Match the iOS native intent parser's accepted session ID format.
-      params.url = validSession(id)
-        ? appUrl + 'session/' + encodeURIComponent(id).replaceAll('.', '%2E')
-        : appUrl;
+      params.url = sessionLink(appUrl, session?.session_id);
     }
     return params;
   }
@@ -1182,7 +1196,7 @@
           sessionId: id,
           title: 'Cindy · ' + copy[offset],
           body: savedSummary || copy[offset + 1],
-          url: validSession(id) ? context.appUrl + 'session/' + encodeURIComponent(id).replaceAll('.', '%2E') : context.appUrl,
+          url: sessionLink(context.appUrl, id),
           skipReason,
           skipDetail: detail,
           delayMs: waitMs,
@@ -1324,7 +1338,7 @@
             sessionId: id,
             title: 'Cindy · ' + copy[offset],
             body: (options.includeSummary ? info.savedSummary : null) || copy[offset + 1],
-            url: context.appUrl + 'session/' + encodeURIComponent(id).replaceAll('.', '%2E'),
+            url: sessionLink(context.appUrl, id),
             skipReason: info.reason,
             skipDetail: detail,
             delayMs: waitMs,
@@ -1346,7 +1360,7 @@
             sessionId: id,
             title: 'Cindy · ' + copy[offset],
             body: skipBody,
-            url: context.appUrl + 'session/' + encodeURIComponent(id).replaceAll('.', '%2E'),
+            url: sessionLink(context.appUrl, id),
             skipReason: reason,
             skipDetail: reason === 'disabled' ? 'alerts.' + kind + ' === false' : reason,
             delayMs: 0,
@@ -1366,7 +1380,7 @@
     entry.timer = setTimeout(() => notifyTask(id, entry, due), due - Date.now());
   }
 
-  // AI summaries cannot override the destination, level or deep link.
+  // Keep the host-provided caller for history, separate from the tap target.
   const recent = new Set();
   async function alertUser(args, context, callId) {
     const rawArgs = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
@@ -1387,7 +1401,8 @@
       ? (context.zh ? '检测到一项风险需要你及时处理。' : 'A risk needs your immediate attention.')
       : (context.zh ? '有一项重要情况需要你查看。' : 'An important issue needs your attention.');
     const summary = typeof rawArgs.summary === 'string' ? rawArgs.summary.trim() : '';
-    const link = validId ? context.appUrl + 'session/' + encodeURIComponent(validId).replaceAll('.', '%2E') : context.appUrl;
+    const target = Object.hasOwn(rawArgs, 'url') ? alertTarget(rawArgs.url) : { id: validId, device: '' };
+    const link = target ? sessionLink(context.appUrl, target.id, target.device) : null;
 
     const skip = async (reason, detail, bodyText = fallbackBody, skipConfigLoad = false) => {
       const safeBody = typeof bodyText === 'string' && bodyText.trim() && !isSensitiveForHistory(bodyText)
@@ -1407,15 +1422,23 @@
     };
 
     if (!validId) return skip('no_session', 'no_session', fallbackBody);
-    const badCategory = hasCategory && !['issue', 'risk'].includes(category);
-    const extraKeys = Object.keys(rawArgs).some(key => key !== 'summary' && key !== 'category' && key !== 'session_context');
-    if (badCategory || !summary || [...summary].length > 120 || unsafeText.test(summary) || credentials.test(summary) || extraKeys) {
-      const invalidMsg = badCategory
-        ? (context.zh ? 'category 仅支持 issue 或 risk。' : 'category must be issue or risk.')
-        : (context.zh
-          ? '请提供 120 字以内、不含链接和敏感信息的单行摘要。'
-          : 'Provide one line of up to 120 characters, without links or sensitive data.');
-      const invalidField = badCategory ? 'category' : (extraKeys ? 'parameters' : 'summary');
+    let invalidField, invalidMsg;
+    if (!target) {
+      invalidField = 'url';
+      invalidMsg = context.zh ? 'url 仅接受待处理会话的 Cindy sessionUrl。' : 'Use the target task’s Cindy sessionUrl for url.';
+    } else if (!['issue', 'risk'].includes(category)) {
+      invalidField = 'category';
+      invalidMsg = context.zh ? 'category 仅支持 issue 或 risk。' : 'category must be issue or risk.';
+    } else if (Object.keys(rawArgs).some(key => !['summary', 'category', 'url', 'session_context'].includes(key))) {
+      invalidField = 'parameters';
+      invalidMsg = context.zh ? '仅支持 summary、category 和 url。' : 'Only summary, category and url are supported.';
+    } else if (!summary || [...summary].length > 120 || unsafeText.test(summary) || credentials.test(summary)) {
+      invalidField = 'summary';
+      invalidMsg = context.zh
+        ? '请提供 120 字以内、不含链接和敏感信息的单行摘要。'
+        : 'Provide one line of up to 120 characters, without links or sensitive data.';
+    }
+    if (invalidField) {
       const blockedBody = context.zh
         ? '输入未通过安全校验，原始内容未保存。'
         : 'Blocked input; original content was not saved.';
@@ -1462,7 +1485,7 @@
         reason === 'settings_unavailable' && !recordSkippedLoaded
       );
     }
-    const key = JSON.stringify([validId, category, summary]);
+    const key = JSON.stringify([target.id, target.device, category, summary]);
     if (recent.has(key)) {
       return skip(
         'duplicate',
@@ -1475,12 +1498,12 @@
     }
     recent.add(key);
     setTimeout(() => recent.delete(key), maxAge);
-    const params = chatParams({
+    const params = {
       title,
       body: options.includeSummary ? summary : fallbackBody,
       ...(isRisk && options.riskTimeSensitive ? { level: 'timeSensitive' } : {}),
-      session_context: { session_id: validId }
-    }, context);
+      url: link
+    };
     return deliver(params, context.zh, callId, {
       source,
       alertKind,
