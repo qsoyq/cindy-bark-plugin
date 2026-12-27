@@ -6,6 +6,7 @@
 
 ## 最近更新
 
+- [v1.7.0](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.7.0) AI 主动提醒支持通过 `url` 指向待处理会话，保留设备 ID，并按目标会话和设备分别去重。
 - [v1.6.1](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.6.1) 工具回执与排查 JSON 新增跳转模式 `navigation`，强化 `action` 参数说明防止误覆盖默认对话链接，并在发送记录详情页提示 `action` 覆盖原因。
 - [v1.6.0](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.6.0) 新增「通知跳转」设置，默认使用国区 `cindycn://`，可切换为海外区 `cindy://`；自动提醒、测试通知和未指定 URL 的手动推送统一使用所选协议。
 - [v1.5.1](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.5.1) 精简了中英文插件简介和详情页，方便快速找到配置步骤。推送行为和权限与 v1.5.0 相同。
@@ -79,7 +80,7 @@ AI 主动调用 `bark_alert` 时，`category=issue`（默认）对应 **AI 重�
 
 > 用 `list_sessions` 核对需要我处理的任务，把该任务完整的 `sessionUrl` 传给 `url`，保留已有的 `device` 参数。找不到目标时先查清楚，不要用巡检会话代替。AI 主动提醒用 `bark_alert`，链接不要放进摘要。
 
-插件不会从摘要推断目标，也无法验证一个格式正确的链接是否指向待处理任务。省略 `url` 仍会返回 A。发送记录中的「对话」标识发送方 A，「跳转目标」显示实际链接。旧版 `bark_alert` 没有 `url` 参数，使用前请核对工具定义。
+插件不会从摘要推断目标，也无法验证一个格式正确的链接是否指向待处理任务。省略 `url` 仍会返回 A。发送记录中的「对话」标识发送方 A，「跳转目标」显示实际链接。从 v1.6.1 及更早版本升级后，请同步更新代报任务的指令，明确传入目标 `url`。无需新增插件权限。
 
 ## 在对话中发送
 
