@@ -198,11 +198,16 @@ async function exerciseHistory({ context, main, settings, prefs, key, session_co
   const customGroupOutcome = await main.evaluate(async (ctx) => {
     await window.dispatch({
       type: 'tool-call', tool: 'bark_send', callId: 'grp-1',
-      args: { title: 'Deploy ready', body: 'Artifact verified', group: 'Deploy', session_context: ctx }
+      args: {
+        title: 'Deploy ready', body: 'Artifact verified', group: 'Deploy',
+        url: 'cindy://session/target-deploy?device=' + 'cd'.repeat(32),
+        session_context: ctx
+      }
     });
     return window.receipt.result;
   }, session_context);
   assert.equal(customGroupOutcome.navigation, 'session');
+  assert.equal(customGroupOutcome.appScheme, appUrl.slice(0, -3));
 
   const actionNoneOutcome = await main.evaluate(async (ctx) => {
     await window.dispatch({
@@ -213,6 +218,7 @@ async function exerciseHistory({ context, main, settings, prefs, key, session_co
   }, session_context);
   assert.equal(actionNoneOutcome.accepted, true);
   assert.equal(actionNoneOutcome.navigation, 'bark_action');
+  assert.equal(Object.hasOwn(actionNoneOutcome, 'appScheme'), false);
 
   // Switch to History tab and verify live records + zero horizontal overflow even at 320px.
   await settings.locator('#tab-history').click();
@@ -227,9 +233,12 @@ async function exerciseHistory({ context, main, settings, prefs, key, session_co
   assert.equal(dbDump.includes('leak.example'), false);
   assert.equal(dbDump.includes('edge-gateway'), true);
   assert.equal(dbDump.includes('Gateway rollout'), true);
-  const risk = JSON.parse(dbDump).find(r => r.source === 'risk' && r.status === 'delivered');
+  const allRows = JSON.parse(dbDump);
+  const risk = allRows.find(r => r.source === 'risk' && r.status === 'delivered');
   assert.equal(risk.sessionId, session_context.session_id);
   assert.equal(risk.url, appUrl + 'session/migration?device=' + 'ab'.repeat(32));
+  const deployManual = allRows.find(r => r.source === 'manual' && r.group === 'Deploy');
+  assert.equal(deployManual.url, appUrl + 'session/target-deploy?device=' + 'cd'.repeat(32));
 
   // Filter by Risk source (delivered + blocked invalid), Bark group, and cascading Project -> Conversation.
   await settings.locator('#source-filter').selectOption('risk');
