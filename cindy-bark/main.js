@@ -85,9 +85,10 @@
   function isCindyAppUrl(value) {
     if (typeof value !== 'string') return false;
     if (/^cindy(cn)?:\/\/$/.test(value)) return true;
-    const match = /^cindy(cn)?:\/\/(session|plugins)\/([^\s?#]+)$/.exec(value);
+    const match = /^cindy(cn)?:\/\/(session|plugins)\/([^\s?#]+)(?:\?device=([a-fA-F0-9]{64}))?$/.exec(value);
     if (!match) return false;
-    const [, , kind, rawId] = match;
+    const [, , kind, rawId, device] = match;
+    if (kind === 'plugins' && device) return false;
     const decoded = safeDecode(rawId);
     if (/[?#&=/\\\s]/.test(decoded)) return false;
     if (storedSensitiveValue.test(rawId.normalize('NFKC')) || storedSensitiveValue.test(decoded.normalize('NFKC'))) return false;
@@ -821,19 +822,53 @@
   // the user's app preference, without forwarding arbitrary URLs or parameters.
   function alertTarget(url) {
     if (typeof url !== 'string') return null;
-    const match = /^cindy(?:cn)?:\/\/session\/([^/?#]{1,384})(?:\?device=([a-fA-F0-9]{64}))?$/.exec(url);
+    const match = /^([a-zA-Z]+):\/\/session\/([^/?#]{1,384})(?:\?device=([a-fA-F0-9]{64}))?$/.exec(url);
     if (!match) return null;
+    const scheme = match[1].toLowerCase();
+    if (scheme !== 'cindy' && scheme !== 'cindycn') return null;
     let id;
-    try { id = decodeURIComponent(match[1]); } catch { return null; }
+    try { id = decodeURIComponent(match[2]); } catch { return null; }
     if (!validSession(id) || storedSensitiveValue.test(id)) return null;
-    return { id, device: match[2] || '' };
+    return { id, device: match[3] || '' };
   }
 
-  function chatNavigation(args) {
-    if (typeof args !== 'object' || !args || Array.isArray(args)) return null;
-    if (Object.hasOwn(args, 'url')) return 'custom';
-    if (Object.hasOwn(args, 'action')) return 'bark_action';
-    return validSession(args.session_context?.session_id) ? 'session' : 'app';
+  function isCindyHomeUrl(url) {
+    return typeof url === 'string' && /^cindy(?:cn)?:\/\/\/?$/i.test(url);
+  }
+
+  function isCindySchemeUrl(url) {
+    return typeof url === 'string' && /^cindy(?:cn)?:\/\//i.test(url);
+  }
+
+  function hasValidCindySessionPath(url) {
+    if (typeof url !== 'string') return false;
+    const match = /^cindy(?:cn)?:\/\/session\/([^/?#]{1,384})(?:[?#]|$)/.exec(url);
+    if (!match) return false;
+    let id;
+    try { id = decodeURIComponent(match[1]); } catch { return false; }
+    return validSession(id);
+  }
+
+  function normalizeManualUrl(url, appUrl) {
+    if (typeof url !== 'string') return url;
+    const target = alertTarget(url);
+    if (target) return sessionLink(appUrl, target.id, target.device);
+    if (isCindyHomeUrl(url)) return appUrl;
+    if (isCindySchemeUrl(url)) return url.replace(/^cindy(?:cn)?:\/\//i, appUrl);
+    return url;
+  }
+
+  function chatNavigation(params) {
+    if (typeof params !== 'object' || !params || Array.isArray(params)) return null;
+    if (Object.hasOwn(params, 'url')) {
+      if (typeof params.url === 'string') {
+        if (hasValidCindySessionPath(params.url)) return 'session';
+        if (/^cindy(?:cn)?:\/\/$/.test(params.url)) return 'app';
+      }
+      return 'custom';
+    }
+    if (Object.hasOwn(params, 'action')) return 'bark_action';
+    return null;
   }
 
   function chatParams(args, { zh, appUrl }) {
@@ -847,8 +882,12 @@
     if (!Object.hasOwn(params, 'body') && !Object.hasOwn(params, 'markdown')) {
       params.body = zh ? '你有一条来自 Cindy 的新通知。' : 'You have a new notification from Cindy.';
     }
-    // Bark gives url precedence over action, so leave explicit actions alone.
-    if (!Object.hasOwn(params, 'url') && !Object.hasOwn(params, 'action')) {
+    // Rewrite explicit Cindy links (cindy:// or cindycn://) to the configured
+    // iOS app scheme. Bark gives url precedence over action, so leave explicit
+    // actions alone when no url is provided.
+    if (Object.hasOwn(params, 'url')) {
+      params.url = normalizeManualUrl(params.url, appUrl);
+    } else if (!Object.hasOwn(params, 'action')) {
       params.url = sessionLink(appUrl, session?.session_id);
     }
     return params;
@@ -916,7 +955,8 @@
           accepted: true,
           status: result.status,
           code: result.code,
-          ...(meta.navigation ? { navigation: meta.navigation } : {})
+          ...(meta.navigation ? { navigation: meta.navigation } : {}),
+          ...(meta.appScheme ? { appScheme: meta.appScheme } : {})
         }
       };
     }
@@ -1510,7 +1550,8 @@
       sessionId: validId,
       summaryMode: options.includeSummary ? 'summary' : 'fallback',
       summaryFallbackReason: options.includeSummary ? null : 'disabled',
-      navigation: 'session'
+      navigation: 'session',
+      appScheme: context.appScheme
     });
   }
 
@@ -1529,12 +1570,14 @@
     } else {
       const raw = msg.args ?? {};
       const sid = validSession(raw?.session_context?.session_id) ? raw.session_context.session_id : null;
-      outcome = await deliver(chatParams(raw, context), context.zh, msg.callId, {
+      const params = chatParams(raw, context);
+      outcome = await deliver(params, context.zh, msg.callId, {
         source: 'manual',
         alertKind: null,
         sessionId: sid,
         summaryMode: 'explicit',
-        navigation: chatNavigation(raw)
+        navigation: chatNavigation(params),
+        appScheme: isCindySchemeUrl(params?.url) ? context.appScheme : null
       });
     }
     await cindy.send({ type: 'tool-result', callId: msg.callId, ...outcome });

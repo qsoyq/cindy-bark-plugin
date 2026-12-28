@@ -97,9 +97,10 @@
   function isSafeCindyAppUrl(value) {
     if (typeof value !== 'string') return false;
     if (/^cindy(cn)?:\/\/$/.test(value)) return true;
-    const match = /^cindy(cn)?:\/\/(session|plugins)\/([^\s?#]+)$/.exec(value);
+    const match = /^cindy(cn)?:\/\/(session|plugins)\/([^\s?#]+)(?:\?device=([a-fA-F0-9]{64}))?$/.exec(value);
     if (!match) return false;
-    const [, , kind, rawId] = match;
+    const [, , kind, rawId, device] = match;
+    if (kind === 'plugins' && device) return false;
     const decoded = safeDecode(rawId);
     if (/[?#&=/\\\s]/.test(decoded)) return false;
     if (SENSITIVE_VALUE_RE.test(rawId.normalize('NFKC')) || SENSITIVE_VALUE_RE.test(decoded.normalize('NFKC'))) return false;

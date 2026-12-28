@@ -6,6 +6,7 @@
 
 ## 最近更新
 
+- [v1.7.1](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.7.1) 手动推送 `bark_send` 传入 `cindy://` 或 `cindycn://` 链接时自动按「通知跳转」设置改写协议，工具回执新增实际使用的 `appScheme`，并优化工具参数说明以防提醒当前会话时误填链接。
 - [v1.7.0](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.7.0) AI 主动提醒支持通过 `url` 指向待处理会话，保留设备 ID，并按目标会话和设备分别去重。
 - [v1.6.1](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.6.1) 工具回执与排查 JSON 新增跳转模式 `navigation`，强化 `action` 参数说明防止误覆盖默认对话链接，并在发送记录详情页提示 `action` 覆盖原因。
 - [v1.6.0](https://github.com/qsoyq/cindy-bark-plugin/releases/tag/v1.6.0) 新增「通知跳转」设置，默认使用国区 `cindycn://`，可切换为海外区 `cindy://`；自动提醒、测试通知和未指定 URL 的手动推送统一使用所选协议。
@@ -69,7 +70,7 @@ AI 主动调用 `bark_alert` 时，`category=issue`（默认）对应 **AI 重�
 
 - **设置页测试**默认返回 **bark-push 的设置页**。没有对应的 iOS 深链时才打开 Cindy。当前 iOS 客户端尚无单个插件的设置页深链，所以此版本在 iPhone 上会打开 Cindy。发送后，设置页会提示本次通知的跳转目标。
 - **任务状态提醒**返回触发状态变化的会话。
-- **手动推送**（`bark_send`）优先打开指定的 `url`。只传 `action` 时，`alert` 显示操作菜单，`none` 只打开 Bark。两者都省略时返回发送会话，缺少有效会话 ID 时打开 Cindy 首页。
+- **手动推送**（`bark_send`）优先打开指定的 `url`；若传入 `cindy://` 或 `cindycn://` 链接，插件也会按「通知跳转」设置自动改写客户端协议，并保留合法的会话链接参数（如 `device`）。只传 `action` 时，`alert` 显示操作菜单，`none` 只打开 Bark。两者都省略时返回发送会话，缺少有效会话 ID 时打开 Cindy 首页。
 - **AI 主动提醒**（`bark_alert`）默认返回发送会话。可用 `url` 指定其他 Cindy 会话，插件按「通知跳转」设置选择客户端。仅接受 `cindy://session/<id>` 或 `cindycn://session/<id>`，可带 `?device=<64 位十六进制设备 ID>`。传入无效链接会拒绝发送。缺少有效调用会话时仍会跳过。
 
 默认链接协议可在插件设置的 **推送配置 → 通知跳转** 中切换，默认使用国区 `cindycn://`，也可改为海外区 `cindy://`（修改后自动保存）。手机需要安装对应地区的 Cindy 客户端、登录同一账号且能访问该任务。
@@ -80,7 +81,7 @@ AI 主动调用 `bark_alert` 时，`category=issue`（默认）对应 **AI 重�
 
 > 用 `list_sessions` 核对需要我处理的任务，把该任务完整的 `sessionUrl` 传给 `url`，保留已有的 `device` 参数。找不到目标时先查清楚，不要用巡检会话代替。AI 主动提醒用 `bark_alert`，链接不要放进摘要。
 
-插件不会从摘要推断目标，也无法验证一个格式正确的链接是否指向待处理任务。省略 `url` 仍会返回 A。发送记录中的「对话」标识发送方 A，「跳转目标」显示实际链接。从 v1.6.1 及更早版本升级后，请同步更新代报任务的指令，明确传入目标 `url`。无需新增插件权限。
+插件不会从摘要推断目标，也无法验证一个格式正确的链接是否指向待处理任务。省略 `url` 仍会返回 A。无论是 `bark_send` 还是 `bark_alert`，传入宿主返回的 `cindy://session/...` 都会按「通知跳转」设置自动改写为对应地区客户端协议。发送记录中的「对话」标识发送方 A，「跳转目标」显示实际链接。从 v1.6.1 及更早版本升级后，请同步更新代报任务的指令，明确传入目标 `url`。无需新增插件权限。
 
 ## 在对话中发送
 
@@ -107,7 +108,7 @@ Cindy 调用 `bark_send` 时可以只传正文。例如下面这组参数会发�
 - 对话推送和设置页测试通知默认使用 [Cindy 官方虚拟形象头像](https://raw.githubusercontent.com/makecindy/cindy/main/apps/desktop/resources/companion-preset-avatars/cindy.png)。在对话中指定 `icon` 可替换本次通知的图标。
 - 可选 `subtitle`、`image`、`sound`、`soundUrl`、`badge`、`volume`、`call`、`copy`、`action`、`isArchive`、`ttl`、`id`。未指定的选项沿用 Bark 或设备默认行为。图标和媒体使用 HTTP(S) 地址，点击链接也支持 App URL Scheme。`action` 默认应省略以保留对话跳转，仅在明确需要点击只打开 Bark 时使用。
 - 支持 `active`、`passive`、`timeSensitive`、`critical`。重要警告需要在设备上授权。角标设为 0 会清除 Bark 通知，请按需使用。
-- 调用成功后，工具回执会包含跳转模式 `navigation`（`session`、`app`、`custom` 或 `bark_action`），便于从对话记录核对是否附带了当前对话深链。
+- 调用成功后，工具回执会包含跳转模式 `navigation`（`session`、`app`、`custom` 或 `bark_action`）；打开 Cindy 链接时还会附带实际使用的协议 `appScheme`（`cindycn` 或 `cindy`），便于从对话记录核对跳转目标和客户端地区。
 
 完整约束见 [工具定义](cindy-bark/ghost.json)、[Bark 请求参数](https://bark.day.app/#/params) 和 [官方 POST 示例](https://bark.day.app/#/tutorial)。
 

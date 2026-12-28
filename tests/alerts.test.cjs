@@ -601,6 +601,7 @@ test('a scheduler can link to the session needing input, keeping the device and 
   const summary = 'Review the release.';
   const receipt = await p.tool(summary, 'monitor', args);
   assert.equal(receipt.result?.navigation, 'session');
+  assert.equal(receipt.result?.appScheme, 'cindycn');
   assert.equal(p.posts[0].url, 'cindycn://session/review%3A1%2E2?device=' + device);
   assert.equal(p.posts[0].level, 'timeSensitive');
   assert.equal(p.posts[0].body.includes(summary), false);
@@ -609,8 +610,14 @@ test('a scheduler can link to the session needing input, keeping the device and 
   assert.equal(p.history()[0].sessionId, 'monitor');
   assert.equal(p.history()[0].url, p.posts[0].url);
   assert.equal((await p.tool(summary, 'monitor', args)).result.skipped, 'duplicate');
-  assert.equal((await p.tool(summary, 'monitor', { ...args, url: 'cindycn://session/other' })).result.accepted, true);
+  assert.equal((await p.tool(summary, 'monitor', { ...args, url: 'CINDYCN://session/other' })).result.accepted, true);
   assert.equal(p.posts[1].url, 'cindycn://session/other');
+  // Failed/blocked alerts with a valid device sessionUrl still preserve the rewritten safe URL in history.
+  const badSummary = await p.tool('token: secret-in-summary', 'monitor', args);
+  assert.equal(badSummary.errorCode, 'INVALID_FIELD');
+  await p.flush();
+  assert.equal(p.history()[0].url, 'cindycn://session/review%3A1%2E2?device=' + device);
+  assert.equal(p.history()[0].body.includes('secret-in-summary'), false);
   p.host.config.alerts.risk = false;
   assert.equal((await p.tool('Another risk', 'monitor', args)).result.skipped, 'disabled');
   assert.equal((await p.tool(summary, null, { url })).result.skipped, 'no_session');

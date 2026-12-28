@@ -201,10 +201,12 @@ test('stripPrivate and buildDiagnosticPayload reject sensitive keys, redact cred
   const cindyEncodedH = History.stripPrivate({ id: 'c-h', createdAt: NOW, url: 'cindy://session/foo%23access_token%3DSECRET_HASH' });
   const httpEncodedP = History.stripPrivate({ id: 'h-p', createdAt: NOW, url: 'https://example.org/bar%3Ftoken%3DSECRET_PATH' });
   const cindyValid = History.stripPrivate({ id: 'c-ok', createdAt: NOW, url: 'cindy://session/a%3A1%2E2' });
+  const cindyValidDevice = History.stripPrivate({ id: 'c-dev', createdAt: NOW, url: 'cindycn://session/a%3A1%2E2?device=' + 'ab'.repeat(32) });
   assert.equal(JSON.stringify(cindyEncodedQ).includes('SECRET_APP'), false);
   assert.equal(JSON.stringify(cindyEncodedH).includes('SECRET_HASH'), false);
   assert.equal(JSON.stringify(httpEncodedP).includes('SECRET_PATH'), false);
   assert.equal(cindyValid.url, 'cindy://session/a%3A1%2E2');
+  assert.equal(cindyValidDevice.url, 'cindycn://session/a%3A1%2E2?device=' + 'ab'.repeat(32));
 
   const diag = History.buildDiagnosticPayload(poisoned);
   const json = JSON.stringify(diag);

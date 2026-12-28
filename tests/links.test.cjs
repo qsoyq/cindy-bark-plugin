@@ -170,10 +170,15 @@ test('explicit URLs and Bark actions override automatic navigation and report na
   for (const i of [2, 3]) assert.equal(Object.hasOwn(client.payloads[i], 'url'), false);
   assert.equal(client.payloads[4].url, 'shortcuts://run-shortcut?name=Report');
   assert.equal(rDefault.result.navigation, 'session');
+  assert.equal(rDefault.result.appScheme, 'cindycn');
   assert.equal(rCustom.result.navigation, 'custom');
+  assert.equal(Object.hasOwn(rCustom.result, 'appScheme'), false);
   assert.equal(rNone.result.navigation, 'bark_action');
+  assert.equal(Object.hasOwn(rNone.result, 'appScheme'), false);
   assert.equal(rAlert.result.navigation, 'bark_action');
+  assert.equal(Object.hasOwn(rAlert.result, 'appScheme'), false);
   assert.equal(rBoth.result.navigation, 'custom');
+  assert.equal(Object.hasOwn(rBoth.result, 'appScheme'), false);
   assert.equal(rInvalid.ok, false);
   assert.equal(rInvalid.errorCode, 'INVALID_FIELD');
 });
@@ -184,6 +189,7 @@ test('missing or malformed session IDs open Cindy without creating an invalid ro
   for (const session_id of ids) {
     const receipt = await defaultClient.send({ session_context: { session_id } });
     assert.equal(receipt.result.navigation, 'app');
+    assert.equal(receipt.result.appScheme, 'cindycn');
   }
   assert.deepEqual(defaultClient.payloads.map(p => p.url), ids.map(() => 'cindycn://'));
 
@@ -191,8 +197,92 @@ test('missing or malformed session IDs open Cindy without creating an invalid ro
   for (const session_id of ids) {
     const receipt = await globalClient.send({ session_context: { session_id } });
     assert.equal(receipt.result.navigation, 'app');
+    assert.equal(receipt.result.appScheme, 'cindy');
   }
   assert.deepEqual(globalClient.payloads.map(p => p.url), ids.map(() => 'cindy://'));
+});
+
+test('bark_send rewrites explicit Cindy links to the configured appScheme while keeping external URLs intact', async () => {
+  const device = 'aa'.repeat(32);
+  const cnClient = plugin('global');
+  const rSession = await cnClient.send({
+    body: 'Review',
+    url: 'cindy://session/review%3A1.2?device=' + device,
+    session_context: { session_id: 'monitor', task_kind: 'scheduler' }
+  });
+  const rUpper = await cnClient.send({
+    body: 'Upper',
+    url: 'CINDY://session/task-2',
+    session_context: { session_id: 'monitor' }
+  });
+  const rMessageAnchor = await cnClient.send({
+    body: 'Anchor',
+    url: 'cindy://session/task-3?device=' + device + '&message=msg-1',
+    session_context: { session_id: 'monitor' }
+  });
+  const rHome = await cnClient.send({
+    body: 'Home',
+    url: 'cindy:///',
+    session_context: { session_id: 'monitor' }
+  });
+  const rDevices = await cnClient.send({
+    body: 'Devices',
+    url: 'cindy://devices/dev_1',
+    session_context: { session_id: 'monitor' }
+  });
+  const rDevScheme = await cnClient.send({
+    body: 'Dev',
+    url: 'cindydev://session/dev-task',
+    session_context: { session_id: 'monitor' }
+  });
+  const rBadUserinfo = await cnClient.send({
+    body: 'Bad',
+    url: 'cindy://user:pass@session/task-1',
+    session_context: { session_id: 'monitor' }
+  });
+
+  assert.deepEqual(cnClient.payloads.map(p => p.url), [
+    'cindycn://session/review%3A1%2E2?device=' + device,
+    'cindycn://session/task-2',
+    'cindycn://session/task-3?device=' + device + '&message=msg-1',
+    'cindycn://',
+    'cindycn://devices/dev_1',
+    'cindydev://session/dev-task'
+  ]);
+  assert.equal(rSession.result.navigation, 'session');
+  assert.equal(rSession.result.appScheme, 'cindycn');
+  assert.equal(rUpper.result.navigation, 'session');
+  assert.equal(rUpper.result.appScheme, 'cindycn');
+  assert.equal(rMessageAnchor.result.navigation, 'session');
+  assert.equal(rMessageAnchor.result.appScheme, 'cindycn');
+  assert.equal(rHome.result.navigation, 'app');
+  assert.equal(rHome.result.appScheme, 'cindycn');
+  assert.equal(rDevices.result.navigation, 'custom');
+  assert.equal(rDevices.result.appScheme, 'cindycn');
+  assert.equal(rDevScheme.result.navigation, 'custom');
+  assert.equal(Object.hasOwn(rDevScheme.result, 'appScheme'), false);
+  assert.equal(rBadUserinfo.ok, false);
+  assert.equal(rBadUserinfo.errorCode, 'INVALID_FIELD');
+
+  const globalClient = plugin('cn', { kv: { appScheme: 'cindy' } });
+  const rGlobalSession = await globalClient.send({
+    body: 'Switch to global',
+    url: 'cindycn://session/task-1?device=' + device,
+    session_context: { session_id: 'monitor' }
+  });
+  const rGlobalHome = await globalClient.send({
+    body: 'Global home',
+    url: 'cindycn://',
+    session_context: { session_id: 'monitor' }
+  });
+  assert.deepEqual(globalClient.payloads.map(p => p.url), [
+    'cindy://session/task-1?device=' + device,
+    'cindy://'
+  ]);
+  assert.equal(rGlobalSession.result.navigation, 'session');
+  assert.equal(rGlobalSession.result.appScheme, 'cindy');
+  assert.equal(rGlobalHome.result.navigation, 'app');
+  assert.equal(rGlobalHome.result.appScheme, 'cindy');
 });
 
 test('both tools direct scheduled notifications to the actionable session in both languages', async () => {
@@ -205,12 +295,16 @@ test('both tools direct scheduled notifications to the actionable session in bot
       assert.match(description, /sessionUrl/);
       assert.match(description, /device/);
       assert.match(description, /scheduler|调度/i);
+      assert.match(description, /cindycn:\/\//);
     }
   }
   const client = plugin('cn');
-  const url = 'cindy://session/needs-input?device=' + 'aa'.repeat(32);
-  await client.send({ body: 'Review', url, session_context: { session_id: 'monitor', task_kind: 'scheduler' } });
-  assert.equal(client.payloads[0].url, url);
+  const device = 'aa'.repeat(32);
+  const url = 'cindy://session/needs-input?device=' + device;
+  const receipt = await client.send({ body: 'Review', url, session_context: { session_id: 'monitor', task_kind: 'scheduler' } });
+  assert.equal(client.payloads[0].url, 'cindycn://session/needs-input?device=' + device);
+  assert.equal(receipt.result.navigation, 'session');
+  assert.equal(receipt.result.appScheme, 'cindycn');
 });
 
 test('tool schema warns against passing action as a default', () => {

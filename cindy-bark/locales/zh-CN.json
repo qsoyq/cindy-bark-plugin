@@ -33,7 +33,7 @@
           "description": "通知图标的 HTTP(S) 地址，默认使用 Cindy 官方虚拟形象头像。"
         },
         "/properties/url": {
-          "description": "点击通知时打开的链接。调度替其他任务提醒时，传 list_sessions 中待处理会话的完整 sessionUrl，保留 device，省略 action。不要用调度会话链接，正文里的链接不会改变点击目标。也支持用户指定的网页或 App 链接。同时省略 url 和 action 时返回发出通知的会话。"
+          "description": "点击通知时打开的链接。提醒当前会话自身时，同时省略 url 和 action 即可返回发出通知的会话。调度替其他任务提醒时，传 list_sessions 中待处理会话的完整 sessionUrl，保留 device，省略 action，不要用调度会话链接。传入 Cindy 链接（cindy:// 或 cindycn://）时，插件会自动按设置的客户端改写协议。也支持用户指定的网页或 App 链接；正文里的链接不会改变点击目标。"
         },
         "/properties/image": {
           "description": "展开通知时显示的图片 HTTP(S) 地址。"
@@ -83,7 +83,7 @@
           "description": "提醒分类。数据、安全、破坏性操作或发布风险用 risk；一般阻塞、构建失败或服务故障用 issue（默认）。"
         },
         "/properties/url": {
-          "description": "点击通知时打开的会话。调度代报必须传 list_sessions 中待处理会话的 sessionUrl，保留 device，不要传调度链接或把链接写进 summary。仅支持 cindy://session/<id> 或 cindycn://session/<id>，可带 ?device=<64 位十六进制值>。插件按设置选择打开的客户端。仅提醒当前会话自身时省略。"
+          "description": "点击通知时打开的会话。仅提醒当前会话自身时省略。调度代报必须传 list_sessions 中待处理会话的 sessionUrl，保留 device，不要传调度链接或把链接写进 summary。仅支持 cindy://session/<id> 或 cindycn://session/<id>，可带 ?device=<64 位十六进制值>。插件按设置自动选择打开的客户端。"
         }
       }
     }

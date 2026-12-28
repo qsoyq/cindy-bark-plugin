@@ -3,8 +3,8 @@
   "id": "bark-push",
   "name": "bark-push",
   "icon": "icon.png",
-  "version": "1.7.0",
-  "releaseNotes": "AI 主动提醒 bark_alert 新增 url 参数。调度代报时可指定待处理会话的完整 sessionUrl，点击通知即可前往该会话。省略时仍返回发送会话。\n主动提醒仅接受 Cindy 会话链接，使用设置中选择的客户端，并保留链接中的设备 ID。该 ID 会随任务链接发送给 Bark。无效链接会被拒绝。\n按目标会话和设备区分 60 秒内的同类重复提醒，避免不同任务的相同摘要被合并。更新了手动推送和主动提醒的中英文工具说明。",
+  "version": "1.7.1",
+  "releaseNotes": "手动推送 bark_send 传入 Cindy 链接（cindy:// 或 cindycn://，含会话 sessionUrl）时，现在也会按「通知跳转」设置自动改写客户端协议，并保留合法的会话参数。\n优化了工具回执与历史诊断：手动推送传入 Cindy 会话或首页链接时，navigation 按实际跳转返回 session 或 app；打开 Cindy 链接时工具回执额外返回实际使用的 appScheme，失败记录也会保留带 device 参数的合法会话链接。\n调整了 bark_send 和 bark_alert 的中英文参数说明及设置页提示，明确提醒当前会话时应省略 url 和 action，避免误传错误协议。",
   "minCindyVersion": "0.1.176",
   "description": "Get Bark alerts on your iPhone when Cindy needs input, hits an error, or flags a risk, and tap to return.",
   "whenToUse": "Send a Bark notification, link, image or reminder to an iPhone. Proactively flag a verified build or deployment failure, service issue, data risk or unresolved blocker needing the user’s attention.",
@@ -104,7 +104,7 @@
           },
           "url": {
             "type": "string",
-            "description": "Tap destination. When a scheduler reports another task, use the target task's sessionUrl from list_sessions, preserve device and omit action. Never substitute the scheduler link. A link in body does not set the destination. Also accepts user-requested web or app URLs. Omit both url and action to return to the calling conversation."
+            "description": "Tap destination. Omit both url and action to return to the calling conversation. When a scheduler reports another task, pass the target task's full sessionUrl from list_sessions, preserve device and omit action; never substitute the scheduler link. Cindy links (cindy:// or cindycn://) automatically use the configured Cindy iOS edition. Also accepts user-requested web or app URLs. A link in body does not set the destination."
           },
           "image": {
             "type": "string",
@@ -197,7 +197,7 @@
           },
           "url": {
             "type": "string",
-            "description": "Tap destination. For another task, use its verified sessionUrl from list_sessions, never the scheduler link. Only cindy://session/<id> or cindycn://session/<id> with optional ?device=<64 hex digits>. Preserve device. The plugin applies the configured app scheme. Omit only for the calling task. Keep links out of summary."
+            "description": "Tap destination. Omit for the calling task. For another task, use its verified sessionUrl from list_sessions, never the scheduler link. Only cindy://session/<id> or cindycn://session/<id> with optional ?device=<64 hex digits>. Preserve device. The plugin applies the configured Cindy iOS edition. Keep links out of summary."
           }
         },
         "required": [
